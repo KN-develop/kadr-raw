@@ -71,6 +71,17 @@ namespace RawDesk
             var copy = ProfileCodec.Apply(otherHeader, new Recipe());
             ProfileCodec.Verify(otherHeader, copy, copy);
             Reject(() => ProfileCodec.Apply(Frame(621, "FF159502"), new Recipe()), "X-T30 vs X-T30 II");
+            var otherModel = Frame(621, "FF159502");
+            var converted = ProfileCodec.Apply(otherModel, new Recipe(), false);
+            Check(ProfileCodec.SourceDR(otherModel, false) == 400, "other model DR");
+            Check(Encoding.Unicode.GetString(converted, 3, 16) == "FF159502", "other model identifier preserved");
+            ProfileCodec.Verify(otherModel, converted, converted, false);
+            var changed = (byte[])converted.Clone();
+            Encoding.Unicode.GetBytes("FA159508").CopyTo(changed, 3);
+            Reject(() => ProfileCodec.Verify(otherModel, converted, changed, false), "other model ID changed on readback");
+            Reject(() => ProfileCodec.Apply(Frame(621, "FF1595?!"), new Recipe(), false), "malformed ID on other model");
+            Reject(() => ProfileCodec.Apply(otherModel.Take(620).ToArray(), new Recipe(), false), "other model short profile");
+            Reject(() => ProfileCodec.Apply(Frame(621, "FF159502", 800), new Recipe(), false), "other model HDR");
             Reject(() => ProfileCodec.Apply(new byte[605], new Recipe()), "short profile");
             Reject(() => ProfileCodec.Apply(new byte[633], new Recipe()), "unknown expanded profile");
             Reject(() => ProfileCodec.Apply(Frame(621, "FF159508", 800), new Recipe()), "HDR");

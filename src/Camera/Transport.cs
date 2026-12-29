@@ -9,6 +9,7 @@ namespace RawDesk
     internal interface IPtp : IDisposable
     {
         string Model { get; }
+        string DeviceId { get; }
         byte[] Read(ushort op, params uint[] args);
         void Write(ushort op, byte[] data, params uint[] args);
         void Command(ushort op, params uint[] args);
@@ -43,9 +44,8 @@ namespace RawDesk
         static string UsbMode { get { return L.T("Выберите в камере USB RAW CONV./BACKUP RESTORE и закройте X RAW Studio."); } }
         Wpd.IDevice device;
         bool opened;
-        // Only this model has a verified conversion profile and bank layout.
-        internal const string SupportedModel = "X-T30 II";
-        public string Model { get { return SupportedModel; } }
+        public string Model { get; private set; }
+        public string DeviceId { get; private set; }
 
         FujiTransport() { }
 
@@ -53,10 +53,11 @@ namespace RawDesk
         {
             try
             {
-                string id = Wpd.FindCamera();
+                string model;
+                string id = Wpd.FindCamera(out model);
                 if (id == null)
-                    throw new IOException(L.F("X-T30 II не найдена. Подключите включённую камеру кабелем USB для передачи данных. {0}", UsbMode));
-                return OpenDevice(Wpd.Create<Wpd.IDevice>(Wpd.DeviceId), id);
+                    throw new IOException(L.F("Камера FUJIFILM не найдена. Подключите включённую камеру кабелем USB для передачи данных. {0}", UsbMode));
+                return OpenDevice(Wpd.Create<Wpd.IDevice>(Wpd.DeviceId), id, model);
             }
             catch (Exception ex)
             {
@@ -65,9 +66,9 @@ namespace RawDesk
             }
         }
 
-        internal static IPtp OpenDevice(Wpd.IDevice device, string id)
+        internal static IPtp OpenDevice(Wpd.IDevice device, string id, string model)
         {
-            var camera = new FujiTransport { device = device };
+            var camera = new FujiTransport { device = device, DeviceId = id, Model = model };
             try
             {
                 using (var client = new Wpd.Values())
@@ -389,11 +390,16 @@ namespace RawDesk
             }
         }
 
-        internal static bool IsModel(string name)
+        internal static string SingleFuji(IEnumerable<string> ids)
         {
-            var model = name.Trim().Replace(" ", "").Replace("-", "").ToUpperInvariant();
-            var supported = FujiTransport.SupportedModel.Replace(" ", "").Replace("-", "");
-            return model == supported || model == "FUJIFILM" + supported;
+            string candidate = null;
+            foreach (string id in ids)
+            {
+                if (id.IndexOf("usb#vid_04cb&pid_", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (candidate != null) throw new IOException(L.T("Подключите только одну камеру FUJIFILM."));
+                candidate = id;
+            }
+            return candidate;
         }
 
         static IEnumerable<string> DeviceIds(IManager manager)
@@ -421,32 +427,23 @@ namespace RawDesk
             }
         }
 
-        internal static string FindCamera()
+        internal static string FindCamera(out string model)
         {
+            model = "";
             var manager = Create<IManager>(ManagerId);
             try
             {
                 manager.RefreshDeviceList();
-                string candidate = null;
-                bool foundFuji = false;
-                foreach (string id in DeviceIds(manager))
-                {
-                    if (id.IndexOf("usb#vid_04cb&pid_", StringComparison.OrdinalIgnoreCase) < 0) continue;
-                    foundFuji = true;
-                    uint len = 1024;
-                    var name = new StringBuilder((int)len);
-                    if (manager.GetDeviceDescription(id, name, ref len) < 0 || !IsModel(name.ToString()))
-                    {
-                        len = 1024;
-                        name.Clear();
-                        if (manager.GetDeviceFriendlyName(id, name, ref len) < 0 || !IsModel(name.ToString())) continue;
-                    }
-                    if (candidate != null) throw new IOException(L.T("Подключите только одну X-T30 II."));
-                    candidate = id;
-                }
-                if (candidate == null && foundFuji)
-                    throw new IOException(L.T("Windows обнаружила FUJIFILM, но не распознала модель X-T30 II. Проверьте режим USB."));
-                return candidate;
+                string id = SingleFuji(DeviceIds(manager));
+                if (id == null) return null;
+                uint len = 1024;
+                var name = new StringBuilder((int)len);
+                string description = manager.GetDeviceDescription(id, name, ref len) >= 0 ? name.ToString() : "";
+                len = 1024;
+                name.Clear();
+                string friendly = manager.GetDeviceFriendlyName(id, name, ref len) >= 0 ? name.ToString() : "";
+                model = CameraModel.FromWindows(description, friendly);
+                return id;
             }
             finally { Marshal.ReleaseComObject(manager); }
         }

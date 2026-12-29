@@ -164,6 +164,7 @@ namespace RawDesk
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             WindowLayoutTests.Run();
             LanguageTests.Run();
+            CameraConsentTests.Run();
             var shell=new Shell(new Workspace());
             var w=shell.Win;
             w.ShowInTaskbar=false;

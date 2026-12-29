@@ -10,8 +10,20 @@ namespace RawDesk
     internal static class Store
     {
         const int MaxFileSize = 16*1024*1024;
-        // A shortcut or a file dialog can change the working directory.
-        internal static string Root = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "data");
+        // Only the all-users installer creates this marker. The working directory
+        // and the current user's write permissions must not select a different profile.
+        internal static string Root = ResolveRoot(AppDomain.CurrentDomain.BaseDirectory,
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
+        internal static string ResolveRoot(string appDirectory, string localAppData)
+        {
+            if (!File.Exists(Path.Combine(appDirectory, "KadrRAW.installed.ini")))
+                return Path.Combine(appDirectory, "data");
+            // Windows can return an empty path when the special folder is unavailable.
+            if (!Path.IsPathRooted(localAppData)) return null;
+            return Path.Combine(localAppData, "KadrRaw", "data");
+        }
+
         internal static string Settings { get { return Path.Combine(Root, "workspace.json"); } }
         internal static string Library { get { return Path.Combine(Root, "presets.json"); } }
         internal static string LegacyBackup { get { return Path.Combine(Root, "workspace.v1.json"); } }
@@ -19,6 +31,7 @@ namespace RawDesk
 
         internal static void EnsureWritable()
         {
+            if (Root == null) throw new DirectoryNotFoundException("LocalApplicationData");
             Directory.CreateDirectory(Root);
             // Check existing read-only installations too, before accepting edits.
             using (new FileStream(Path.Combine(Root, Path.GetRandomFileName()), FileMode.CreateNew,

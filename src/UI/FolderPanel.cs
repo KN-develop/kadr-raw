@@ -114,6 +114,31 @@ namespace RawDesk
                 item.Items.Add(new TreeViewItem { Header=L.T("Папка недоступна"), ToolTip=e.Message, IsEnabled=false });
             }
         }
+        internal static string DriveHeader(string root,string label)
+        {
+            return string.IsNullOrWhiteSpace(label) ? root : root.TrimEnd('\\')+"  "+label;
+        }
+
+        void AddDrive(string root)
+        {
+            var item=FolderNode(root);
+            folderTree.Items.Add(item);
+            // A disconnected network drive can take a long time to answer. Show
+            // all roots immediately and update their captions independently.
+            Task.Run(delegate
+            {
+                string label;
+                try { label=new DriveInfo(root).VolumeLabel; }
+                catch(IOException) { return; }
+                catch(UnauthorizedAccessException) { return; }
+                catch(System.Security.SecurityException) { return; }
+                item.Dispatcher.BeginInvoke(new Action(delegate
+                {
+                    if(item.Parent==folderTree) item.Header=DriveHeader(root,label);
+                }));
+            });
+        }
+
         void ReloadFolders()
         {
             branches.Clear();
@@ -121,7 +146,7 @@ namespace RawDesk
             folderTree.Items.Clear();
             try
             {
-                foreach(string drive in Directory.GetLogicalDrives()) folderTree.Items.Add(FolderNode(drive));
+                foreach(string drive in Directory.GetLogicalDrives()) AddDrive(drive);
             }
             catch(IOException e) { Note(e.Message); }
             SyncFolderTree();

@@ -80,15 +80,15 @@ namespace RawDesk
             {
                 var values=await Task.Run(delegate
                 {
-                    using(var c=openCamera()) return CameraBanks.ReadAll(c);
+                    using(var c=OpenCamera(automatic:silent)) return CameraBanks.ReadAll(c);
                 });
                 AcceptCamera(values);
-                T("Usb").Text=FujiTransport.SupportedModel+"   ·   USB";
                 if(!silent) Note(L.T("Прочитаны все семь банков камеры. Рабочие правки сохранены."));
             }
+            catch(OperationCanceledException) { SetUsbModel(null); }
             catch(Exception e)
             {
-                synced=false; RefreshCamera(); T("Usb").Text=L.T("Проверить USB");
+                synced=false; RefreshCamera(); SetUsbModel(null);
                 if(silent) Note(L.T("Не удалось прочитать C1–C7. Нажмите «Проверить USB» для подробностей."));
                 else Error(e.Message);
             }
@@ -161,14 +161,15 @@ namespace RawDesk
                 Store.Save(backup,new PresetFile{Format="KADR/1",Preset=previous});
                 var savedBank=await Task.Run(delegate
                 {
-                    using(var c=openCamera()) return CameraBanks.Save(c,n+1,draft,previous);
+                    using(var c=OpenCamera(writingBank:true)) return CameraBanks.Save(c,n+1,draft,previous);
                 });
                 var all=State.Camera.Select(x=>x.Copy()).ToArray(); all[n]=savedBank;
                 AcceptCamera(all);
                 cameraList.SelectedIndex=n;
                 if(Flush()) Note(L.F("Камера подтвердила C{0}   ·   {1}",n+1,savedBank.Name));
             }
-            catch(Exception e) { synced=false;RefreshCamera();Error(L.F("{0}\nПеред следующей записью обновите банки кнопкой ↻.",e.Message)); }
+            catch(OperationCanceledException) { SetUsbModel(null); }
+            catch(Exception e) { synced=false;RefreshCamera();SetUsbModel(null);Error(L.F("{0}\nПеред следующей записью обновите банки кнопкой ↻.",e.Message)); }
             finally { Busy(false,false); }
         }
     }

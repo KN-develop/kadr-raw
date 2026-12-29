@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace RawDesk
 {
@@ -51,10 +52,10 @@ namespace RawDesk
             return dr == 100 || dr == 200 || dr == 400;
         }
 
-        private static string CheckProfile(byte[] data)
+        private static string CheckProfile(byte[] data, bool testedModel)
         {
             if (data == null || (data.Length != 621 && data.Length != 625 && data.Length != HostLength))
-                throw new InvalidDataException(L.F("Профиль D185 неизвестного размера: {0} байт. Ожидается профиль X-T30 II.",
+                throw new InvalidDataException(L.F("Профиль D185 неизвестного размера: {0} байт.",
                     data == null ? 0 : data.Length));
 
             int count = BitConverter.ToUInt16(data, 0);
@@ -67,8 +68,10 @@ namespace RawDesk
                     count, data.Length));
 
             string id = Encoding.Unicode.GetString(data, 3, 16);
-            if (id != "FF159508" && id != "FA159508")
-                throw new InvalidDataException(L.F("Код профиля D185 «{0}» не соответствует X-T30 II.", id));
+            // Other bodies supply their own code. Keep the camera's identifier intact
+            // and require the very same one on readback before firing the trigger.
+            if (testedModel ? id != "FF159508" && id != "FA159508" : !Regex.IsMatch(id, @"\AF[0-9A-F]{7}\z"))
+                throw new InvalidDataException(L.F("Неизвестный код профиля D185 «{0}».", id));
 
             int film = Read(data, Cell.Film);
             int dr = Read(data, Cell.DR);
@@ -143,16 +146,16 @@ namespace RawDesk
             Put(data, Cell.Grain, 1 + strength + (large ? 2 : 0));
         }
 
-        public static int SourceDR(byte[] original)
+        public static int SourceDR(byte[] original, bool testedModel = true)
         {
-            CheckProfile(original);
+            CheckProfile(original, testedModel);
             return Read(original, Cell.DR);
         }
 
-        public static byte[] Apply(byte[] original, Recipe settings)
+        public static byte[] Apply(byte[] original, Recipe settings, bool testedModel = true)
         {
             Validate(settings);
-            CheckProfile(original);
+            CheckProfile(original, testedModel);
             Recipe s = settings;
             int dr = Read(original, Cell.DR);
             if (s.DynamicRange != Keep && s.DynamicRange > dr)
@@ -209,10 +212,10 @@ namespace RawDesk
 
         // Run after SetDevicePropValue, before the conversion trigger. Ignore the
         // unimplemented tail, which can disappear again on the camera read.
-        public static void Verify(byte[] original, byte[] written, byte[] reread)
+        public static void Verify(byte[] original, byte[] written, byte[] reread, bool testedModel = true)
         {
-            string id = CheckProfile(original);
-            if (CheckProfile(written) != id || CheckProfile(reread) != id || written.Length != HostLength)
+            string id = CheckProfile(original, testedModel);
+            if (CheckProfile(written, testedModel) != id || CheckProfile(reread, testedModel) != id || written.Length != HostLength)
                 throw new InvalidDataException(L.T("Камера вернула другой тип профиля D185."));
             foreach (Cell field in Enum.GetValues(typeof(Cell)))
             {

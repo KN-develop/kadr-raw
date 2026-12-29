@@ -87,7 +87,7 @@ namespace RawDesk
             tags.Clear(); metadata.Clear(); placeLabelButtons=null;
             InitializeControls();
             if(State.Camera!=null) cameraList.SelectedIndex=camera;
-            if(synced) T("Usb").Text=FujiTransport.SupportedModel+"   ·   USB";
+            SetUsbModel(usbModel);
             if(!string.IsNullOrEmpty(State.Folder))
             {
                 T("PathTitle").Text=State.Folder;

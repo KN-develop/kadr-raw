@@ -89,10 +89,11 @@ namespace RawDesk
                 Guide(dragStart.X,dragStart.Y,dragEnd.X,dragEnd.Y,Brushes.Black,3);
                 Guide(dragStart.X,dragStart.Y,dragEnd.X,dragEnd.Y,Gold,1.8);
             }
-            bool landscape=cw>=ch;
-            int outputW=Math.Max(1,(int)Math.Round((landscape?6240:4160)*draft.Width,MidpointRounding.AwayFromZero));
-            int outputH=Math.Max(1,(int)Math.Round((landscape?4160:6240)*draft.Height,MidpointRounding.AwayFromZero));
-            T("CropSize").Text=L.F("{0} × {1} пикс.   ·   {2:0.#} Мп",outputW,outputH,outputW*outputH/1000000.0);
+            int width=local.Info.Width, height=local.Info.Height;
+            if(width<=0 || height<=0) { T("CropSize").Text=""; return; }
+            int outputW=Math.Max(1,(int)Math.Round((turn?height:width)*draft.Width,MidpointRounding.AwayFromZero));
+            int outputH=Math.Max(1,(int)Math.Round((turn?width:height)*draft.Height,MidpointRounding.AwayFromZero));
+            T("CropSize").Text=L.F("{0} × {1} пикс.   ·   {2:0.#} Мп",outputW,outputH,(long)outputW*outputH/1000000.0);
         }
         CropTool HitCrop(Point p)
         {

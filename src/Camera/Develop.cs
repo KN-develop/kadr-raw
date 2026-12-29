@@ -24,8 +24,7 @@ namespace RawDesk
             if (progress == null) progress = delegate { };
             lock (Gate)
             {
-                if (!IsSupportedModel(camera.Model))
-                    throw new NotSupportedException(L.T("Для проявки подключите FUJIFILM X-T30 II."));
+                bool testedModel = CameraModel.IsTested(camera.Model);
                 settings = settings.Copy();
                 settings.Check();
                 var crop=fullSize?CropStore.Read(rafPath):null;
@@ -46,16 +45,16 @@ namespace RawDesk
                 // and only when a caller is prepared to report the change to the user.
                 if (limitedDR != null && settings.DynamicRange!=Recipe.Shot)
                 {
-                    int maximum=ProfileCodec.SourceDR(original);
+                    int maximum=ProfileCodec.SourceDR(original, testedModel);
                     if (settings.DynamicRange>maximum)
                     {
                         limitedDR(settings.DynamicRange,maximum);
                         settings.DynamicRange=maximum;
                     }
                 }
-                byte[] written = ProfileCodec.Apply(original, settings);
+                byte[] written = ProfileCodec.Apply(original, settings, testedModel);
                 camera.Write(SetValue, written, Profile);
-                ProfileCodec.Verify(original, written, camera.Read(GetValue, Profile));
+                ProfileCodec.Verify(original, written, camera.Read(GetValue, Profile), testedModel);
 
                 progress(fullSize ? L.T("Проявка JPEG в камере…") : L.T("Пробная проявка в камере…"));
                 // Include any stale results and any enumerated input in the baseline.
@@ -70,12 +69,12 @@ namespace RawDesk
                     info = camera.Read(GetInfo, handle);
                     uint size = InspectInfo(info);
                     byte[] image = camera.Read(GetObject, handle);
-                    VerifyJpeg(image, size, fullSize);
+                    VerifyJpeg(image, size, fullSize, testedModel);
                     if(crop!=null && !crop.IsEmpty)
                     {
                         progress(L.T("Кадрирование JPEG…"));
                         image=CropRenderer.Jpeg(image,crop);
-                        VerifyJpeg(image,(uint)image.Length,false);
+                        VerifyJpeg(image, (uint)image.Length, false, testedModel);
                     }
                     saved = Save(directory, stem, image);
                 }
@@ -100,13 +99,6 @@ namespace RawDesk
             }
         }
 
-        private static bool IsSupportedModel(string value)
-        {
-            string model = (value ?? "").Trim(' ', '\0').Replace(" ", "").ToUpperInvariant();
-            string supported = FujiTransport.SupportedModel.Replace(" ", "");
-            return model == supported || model == "FUJIFILM" + supported;
-        }
-
         private static long BigEndian(byte[] b, int i)
         {
             return ((long)b[i] << 24) | ((long)b[i + 1] << 16) | ((long)b[i + 2] << 8) | b[i + 3];
@@ -121,9 +113,13 @@ namespace RawDesk
                 byte[] header = reader.ReadBytes(108);
                 if (header.Length < 108 || file.Length > 256 * 1024 * 1024 ||
                     Encoding.ASCII.GetString(header, 0, 16) != "FUJIFILMCCD-RAW ")
-                    throw new InvalidDataException(L.T("Выберите исходный RAF от X-T30 II."));
-                if (!IsSupportedModel(Encoding.ASCII.GetString(header, 28, 32)))
-                    throw new InvalidDataException(L.T("Этот RAF снят другой моделью камеры. Нужен файл X-T30 II."));
+                    throw new InvalidDataException(L.T("Выберите исходный RAF с камеры FUJIFILM."));
+                string model = Encoding.ASCII.GetString(header, 28, 32).TrimEnd('\0', ' ');
+                if (CameraModel.Key(model).Length == 0 || model.Any(c => c < ' ' || c > '~' || c == '?'))
+                    throw new InvalidDataException(L.T("Файл RAF неполный или повреждён."));
+                // If Windows could not identify the model, the camera checks the RAF on upload.
+                if (CameraModel.Key(camera.Model).Length != 0 && !CameraModel.Matches(camera.Model, model))
+                    throw new InvalidDataException(L.F("Этот RAF снят другой моделью камеры. Выберите RAF для {0}.", camera.Model));
                 // Reject incomplete preview, metadata or CFA data before transmitting anything.
                 for (int i = 84; i <= 100; i += 8)
                 {
@@ -204,9 +200,9 @@ namespace RawDesk
             return size;
         }
 
-        private static void VerifyJpeg(byte[] data, uint length, bool fullSize)
+        private static void VerifyJpeg(byte[] data, uint length, bool fullSize, bool testedModel)
         {
-            if (data == null || data.Length != length || data[0] != 0xff || data[1] != 0xd8 ||
+            if (data == null || length < 4 || data.Length != length || data[0] != 0xff || data[1] != 0xd8 ||
                 data[data.Length - 2] != 0xff || data[data.Length - 1] != 0xd9)
                 throw new InvalidDataException(L.T("Получен повреждённый или неполный JPEG."));
             // Decode in small bands. Keep the camera's actual bytes and EXIF intact.
@@ -214,8 +210,11 @@ namespace RawDesk
             {
                 var frame = new JpegBitmapDecoder(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
                 int width = frame.PixelWidth, height = frame.PixelHeight;
-                if (width <= 0 || height <= 0 || width > 6240 || height > 6240 ||
-                    (fullSize && (Math.Max(width, height) != 6240 || Math.Min(width, height) != 4160)))
+                int longer = Math.Max(width, height), shorter = Math.Min(width, height);
+                // Keep the tested output size exact. Other sensors can be larger or have a
+                // different aspect ratio. Bound decoding as in Preview and reject thumbnails.
+                if (shorter <= 0 || longer > (testedModel ? 6240 : 16384) || (long)width * height > 160000000 ||
+                    (fullSize && (testedModel ? longer != 6240 || shorter != 4160 : longer < 2048 || shorter < 1024)))
                     throw new InvalidDataException(L.F("Неожиданный размер JPEG {0} × {1}.", width, height));
                 int stride = (frame.Format.BitsPerPixel * width + 7) / 8;
                 byte[] strip = new byte[stride * 256];

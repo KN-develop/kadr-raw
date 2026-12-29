@@ -78,11 +78,12 @@ namespace RawDesk
         static void CheckTransfers()
         {
             var driver = new Driver { Input = new byte[] {5, 0} };
-            try { FujiTransport.OpenDevice(driver, "test"); throw new Exception("Wrong USB mode accepted"); }
+            try { FujiTransport.OpenDevice(driver, "test", "X-T5"); throw new Exception("Wrong USB mode accepted"); }
             catch (IOException) { Assert(driver.Closed, "Wrong mode leaked session"); }
             driver = new Driver();
-            using (var camera = FujiTransport.OpenDevice(driver, "test"))
+            using (var camera = FujiTransport.OpenDevice(driver, "test", "X-T5"))
             {
+                Assert(camera.Model == "X-T5" && camera.DeviceId == "test", "Device identity changed during open");
                 driver.Input = new byte[] {1,2,3,4,5,6,7,8};
                 Assert(camera.Read(0x1009, 1).SequenceEqual(driver.Input), "Chunked read");
                 driver.UnknownSize = true;
@@ -124,8 +125,19 @@ namespace RawDesk
         static void Run()
         {
             Assert(Marshal.SizeOf(typeof(Wpd.Key)) == 20 && Marshal.SizeOf(typeof(Wpd.UIntVariant)) == 24, "ABI");
-            Assert(Wpd.IsModel("FUJIFILM X-T30 II") && Wpd.IsModel("X-T30II"), "Model");
-            Assert(!Wpd.IsModel("X-T30") && !Wpd.IsModel("X-T30 III") && !Wpd.IsModel("X-T3"), "Wrong model");
+            Assert(CameraModel.IsTested("FUJIFILM X-T30 II") && CameraModel.IsTested("X-T30II"), "Model");
+            Assert(!CameraModel.IsTested("X-T30") && !CameraModel.IsTested("X-T30 III") &&
+                !CameraModel.IsTested("X-T3") && !CameraModel.IsTested(""), "Untested model");
+            Assert(CameraModel.FromWindows("MTP USB Device", "FUJIFILM X-T5") == "X-T5" &&
+                CameraModel.FromWindows("GFX100 II", "X-T30 II") == "GFX100 II" &&
+                CameraModel.FromWindows("FUJIFILM", "Camera") == "", "WPD model discovery");
+            Assert(CameraModel.Matches("FUJIFILM GFX 100 II", "GFX100II") &&
+                !CameraModel.Matches("", ""), "RAF model comparison");
+            const string fuji = "USB#VID_04CB&PID_1234", other = "USB#VID_1234&PID_0000";
+            Assert(Wpd.SingleFuji(new[] {other}) == null &&
+                Wpd.SingleFuji(new[] {other, fuji}) == fuji, "FUJIFILM vendor filter");
+            try { Wpd.SingleFuji(new[] {fuji, "usb#vid_04cb&pid_5678"}); throw new Exception("Ambiguous camera"); }
+            catch (IOException) { }
             Assert(FujiTransport.IsRawMode(new byte[] {6,0}) && FujiTransport.IsRawMode(new byte[] {6,0,0,0}), "RAW mode");
             Assert(!FujiTransport.IsRawMode(new byte[] {6,1}) && !FujiTransport.IsRawMode(new byte[] {5,0}), "Wrong mode");
             using (var bag = new Wpd.Values())
@@ -184,7 +196,8 @@ namespace RawDesk
             var device = Wpd.Create<Wpd.IDevice>(Wpd.DeviceId);
             Marshal.ReleaseComObject(device);
             CheckTransfers();
-            Console.WriteLine(Wpd.FindCamera() == null ? "No camera connected." : "Camera present. No operations issued.");
+            string model;
+            Console.WriteLine(Wpd.FindCamera(out model) == null ? "No camera connected." : "Camera present. No operations issued.");
             Console.WriteLine("WPD tests passed.");
         }
     }

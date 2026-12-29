@@ -110,7 +110,7 @@ namespace RawDesk
                 IProgress<string> progress=new Progress<string>(text=>{ if(runningProof==run) Activity(text); });
                 var result=await Task.Run(delegate
                 {
-                    using(var camera=openCamera())
+                    using(var camera=OpenCamera(automatic:automatic))
                     {
                         string path=Develop.Render(camera,frame.FilePath,recipe,false,Path.Combine(Store.Root,"proof"),
                             progress.Report,(wanted,actual)=>limited=L.F("DR{0} → DR{1} по RAF",wanted,actual));
@@ -125,14 +125,14 @@ namespace RawDesk
                         finally { File.Delete(path); }
                     }
                 });
-                T("Usb").Text=FujiTransport.SupportedModel+"   ·   USB";
                 if(run.Discard || current!=frame || version!=revision) return;
                 proof=result.Image; proofHistogram=result.Histogram; proofRevision=version; RefreshImage();
                 if(limited!="") Note(limited);
             }
+            catch(OperationCanceledException) { SetUsbModel(null); }
             catch(Exception e)
             {
-                T("Usb").Text=L.T("Проверить USB");
+                SetUsbModel(null);
                 failure=e.Message;
             }
             finally

@@ -35,6 +35,19 @@ namespace RawDesk
             TestSuite.Wait(()=>shell.State.Folder==path && tree.SelectedItem!=null && tree.SelectedItem==Find(tree,path) &&
                 strip.Items.Cast<Frame>().Select(f=>f.Name).SequenceEqual(files),"Tree and filmstrip out of sync for "+path);
         }
+        static void CheckDrive(TreeView tree,string path)
+        {
+            string root=Path.GetPathRoot(path);
+            if(root.StartsWith(@"\\")) return;
+            var drive=new DriveInfo(root);
+            if(drive.DriveType!=DriveType.Fixed) return;
+            var item=Find(tree,root);
+            Check(item!=null,"Missing drive root "+root);
+            string expected=Shell.DriveHeader(root,drive.VolumeLabel);
+            TestSuite.Wait(()=>(string)item.Header==expected,"Wrong drive caption for "+root);
+            Check((string)item.Tag==root && (string)Find(tree,path).Header==Path.GetFileName(path),
+                "Volume label changed a folder name or navigation path");
+        }
         static void ClickRow(TreeView tree,string path,string button)
         {
             var item=Find(tree,path);
@@ -61,6 +74,9 @@ namespace RawDesk
         }
         internal static void Run()
         {
+            Check(Shell.DriveHeader(@"D:\","Мои фото")=="D:  Мои фото","Missing volume label");
+            Check(Shell.DriveHeader(@"E:\","")==@"E:\" && Shell.DriveHeader(@"E:\","   ")==@"E:\",
+                "Unlabelled drive should keep its path");
             string prior=Store.Root;
             string root=Path.GetFullPath(Path.Combine("build","tree-"+Guid.NewGuid().ToString("N")));
             string roll=Directory.CreateDirectory(Path.Combine(root,"Прогулка")).FullName;
@@ -87,6 +103,7 @@ namespace RawDesk
                 var divider=shell.Q<GridSplitter>("FolderDivider");
                 shell.OpenFolder(roll,"DSCF0001_1.JPG");
                 WaitForFolder(shell,roll,"DSCF0001.RAF","DSCF0001_1.JPG");
+                CheckDrive(tree,roll);
                 TestSuite.Wait(()=>Find(tree,evening)!=null,"Missing child folder");
                 Check(panel.IsVisible && tree.IsVisible && filters.IsVisible && sidebar.IsAncestorOf(filters) &&
                     divider.IsVisible,"Missing folder tree, filters or divider in culling");
@@ -113,6 +130,7 @@ namespace RawDesk
                 Press(shell,"RefreshFolders");
                 TestSuite.Wait(()=>Find(tree,added)!=null && shell.Q<Image>("Picture").Source!=null,"Missing new folder after refresh");
                 WaitForFolder(shell,roll,"DSCF0001.RAF","DSCF0001_1.JPG");
+                CheckDrive(tree,roll);
                 Resize(shell,divider);
                 TestSuite.Wait(()=>shell.Q<ListBox>("Strip").Items.Cast<Frame>().All(f=>f.Small!=null),"Folder strip thumbnails");
                 TestSuite.Capture(shell,"folders");
@@ -140,7 +158,7 @@ namespace RawDesk
                 WaitForFolder(shell,roll,"DSCF0001_1.JPG");
                 Press(shell,"FilterAll");
                 WaitForFolder(shell,roll,"DSCF0001.RAF","DSCF0001_1.JPG");
-                Console.WriteLine("Folders OK: path sync, expansion, selection, empty folder, refresh, collapse, filters and modes.");
+                Console.WriteLine("Folders OK: volume labels, path sync, expansion, selection, empty folder, refresh, collapse, filters and modes.");
             }
             finally
             {

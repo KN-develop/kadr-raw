@@ -87,7 +87,7 @@ namespace RawDesk
                 try { Store.EnsureWritable(); }
                 catch(Exception e)
                 {
-                    MessageBox.Show(L.F("Нет доступа для записи в папку данных {0}. Перенесите папку программы туда, где можно сохранять файлы.",Store.Root)
+                    MessageBox.Show(L.F("Не удалось записать данные в папку {0}. Проверьте права на запись и свободное место на диске.",Store.Root)
                         +"\n\n"+e.Message,"Kadr RAW",MessageBoxButton.OK,MessageBoxImage.Warning);
                     return;
                 }
@@ -152,8 +152,15 @@ namespace RawDesk
             Win.PreviewKeyUp+=delegate(object s,KeyEventArgs e)
             {
                 if(e.Key==Key.Space && comparing) { Compare(false); e.Handled=true; }
+                if(e.Key==Key.Delete && deleteOnRelease)
+                {
+                    deleteOnRelease=false;
+                    e.Handled=true;
+                    if(Keyboard.Modifiers==ModifierKeys.None) DeletePhoto();
+                }
             };
-            Win.Deactivated+=delegate { Compare(false); };
+            Win.PreviewLostKeyboardFocus+=delegate { deleteOnRelease=false; };
+            Win.Deactivated+=delegate { deleteOnRelease=false; Compare(false); };
             Win.DragOver+=delegate(object s,DragEventArgs e) { e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None; e.Handled=true; };
             Win.Drop+=delegate(object s,DragEventArgs e)
             {

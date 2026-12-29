@@ -12,6 +12,13 @@ namespace RawDesk
     internal static class CullingTests
     {
         static void Check(bool ok,string detail) { if(!ok) throw new Exception("Culling: "+detail); }
+        static bool DeleteKey(Shell shell,bool down)
+        {
+            var e=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(shell.Win),
+                Environment.TickCount,Key.Delete) { RoutedEvent=down?Keyboard.PreviewKeyDownEvent:Keyboard.PreviewKeyUpEvent };
+            shell.Win.RaiseEvent(e);
+            return e.Handled;
+        }
         static void Delete(Shell shell,bool accept,bool key=false,bool skip=false,string[] names=null)
         {
             var button=shell.Q<Button>("DeletePhoto");
@@ -40,13 +47,7 @@ namespace RawDesk
                 if(accept) confirm.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 else dialog.Close();
             }));
-            if(key)
-            {
-                var e=new KeyEventArgs(Keyboard.PrimaryDevice,PresentationSource.FromVisual(shell.Win),
-                    Environment.TickCount,Key.Delete) { RoutedEvent=Keyboard.PreviewKeyDownEvent };
-                shell.Win.RaiseEvent(e);
-                Check(e.Handled,"Delete key ignored");
-            }
+            if(key) Check(DeleteKey(shell,true) && DeleteKey(shell,false),"Delete key ignored");
             else button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(shown,"Missing confirmation");
         }
@@ -70,6 +71,44 @@ namespace RawDesk
             Check(shown && shell.State.SkipDeleteConfirmation!=save &&
                 Store.Read<Workspace>(Store.Settings).SkipDeleteConfirmation!=save &&
                 shell.Q<TextBlock>("DeleteCaption").Text.EndsWith("…")==save,"Settings persistence and delete caption");
+        }
+
+        static void ConsecutiveDeletes(Shell shell,string roll,List<string> requests,byte[] jpg)
+        {
+            string[] names={"A.JPG","B.JPG","C.JPG","D.JPG","E.JPG","F.JPG"};
+            foreach(var name in names) File.WriteAllBytes(Path.Combine(roll,name),jpg);
+            requests.Clear();
+            shell.State.SkipDeleteConfirmation=true;
+            shell.OpenFolder(roll,names[0]);
+            var list=shell.Q<ListBox>("Strip");
+            TestSuite.Wait(()=>shell.State.LastFile==names[0] && list.Items.Count==names.Length,"Keyboard deletion roll");
+            Check(DeleteKey(shell,true),"Delete key down");
+            shell.SelectCard(1,ModifierKeys.None);
+            DeleteKey(shell,false);
+            Check(requests.Count==0,"Deleted a different photo after a selection change");
+            shell.SelectCard(0,ModifierKeys.None);
+            DeleteKey(shell,true);
+            shell.Win.RaiseEvent(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice,Environment.TickCount,shell.Win,list)
+                { RoutedEvent=Keyboard.PreviewLostKeyboardFocusEvent });
+            DeleteKey(shell,false);
+            Check(requests.Count==0,"Deleted after keyboard focus left the viewer");
+
+            for(int i=0;i<2;i++)
+            {
+                Check(DeleteKey(shell,true) && DeleteKey(shell,true) && requests.Count==i,
+                    "Holding Delete started the recycle operation before key-up");
+                Check(DeleteKey(shell,false) && requests.SequenceEqual(names.Take(i+1)) &&
+                    list.SelectedItems.Count==1 && list.SelectedIndex==0 && shell.State.LastFile==names[i+1],
+                    "A separate Delete press did not remove exactly one photo and select its neighbour");
+            }
+            shell.SelectCard(1,ModifierKeys.Shift);
+            Check(DeleteKey(shell,true) && DeleteKey(shell,false) && requests.SequenceEqual(names.Take(4)) &&
+                list.SelectedItems.Count==1 && shell.State.LastFile==names[4],"Delete group keyboard selection");
+            shell.SelectCard(1,ModifierKeys.None);
+            Check(DeleteKey(shell,true) && DeleteKey(shell,false) && requests.Last()==names[5] &&
+                list.SelectedIndex==0 && shell.State.LastFile==names[4],"Delete last keyboard selection");
+            Check(DeleteKey(shell,true) && DeleteKey(shell,false) && requests.Count==6 && requests.Last()==names[4] &&
+                list.Items.Count==0 && list.SelectedIndex==-1 && !shell.Q<Button>("DeletePhoto").IsEnabled,"Delete final photo");
         }
 
         static void Batch(string root,byte[] jpg)
@@ -143,6 +182,8 @@ namespace RawDesk
                 Delete(shell,true,false,false,tail);
                 Check(requests.SequenceEqual(tail) && list.Items.Count==2 && ((Frame)list.SelectedItem).Name==names[6] &&
                     File.Exists(Path.Combine(roll,names[7])),"Cancellation after one successful move");
+                roll=Directory.CreateDirectory(Path.Combine(root,"keyboard")).FullName;
+                ConsecutiveDeletes(shell,roll,requests,jpg);
             }
             finally { shell.Win.Close(); TestSuite.Pump(100); }
         }

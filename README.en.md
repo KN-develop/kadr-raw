@@ -1,8 +1,8 @@
-# Kadr RAW 0.8.0 · Windows x64
+# Kadr RAW 0.8.1 · Windows x64
 
 **Made by photographers, for photographers.**
 
-Kadr RAW is a free, open-source app for culling raw and JPEG photos. If you shoot with a FUJIFILM X-T30 II, you can compare film recipes on the same photo and develop a whole series of RAF files using the camera’s image processor.
+Kadr RAW is a free, open-source app for culling raw and JPEG photos. With a compatible FUJIFILM camera, you can compare film recipes on the same photo and develop a whole series of RAF files using the camera’s image processor.
 
 [Project website](https://kn-develop.github.io/kadr-raw/en/) · [Compatibility](#compatibility) · [Latest release](https://github.com/KN-develop/kadr-raw/releases/latest) · [Questions and bug reports](https://github.com/KN-develop/kadr-raw/issues) · [Руководство на русском](README.md)
 
@@ -14,20 +14,22 @@ Send suggestions, camera compatibility questions and bug reports to the develope
 
 You can cull photos and manage local recipes without a connected camera. The app accepts photos from FUJIFILM (RAF), Nikon (NEF), Canon (CR2 and CR3), and Sony (ARW, SR2, SRF), DNG files from a variety of cameras and smartphones, and files with the extensions `.raw`, `.jpg`, and `.jpeg`.
 
-Version 0.8.0 supports USB connections only to the **FUJIFILM X-T30 II**.
+**Tested cameras:**
 
 | Camera | Status | USB features |
 | --- | --- | --- |
 | FUJIFILM X-T30 II | ✅ Tested | Preview, RAF-to-JPEG development, reading and writing C1–C7 banks |
 
+Other FUJIFILM cameras may work, but compatibility is not guaranteed.
+
 ## Installation and launch
 
-Choose a folder you can write to. The app stores settings and recipes in the `data` subfolder next to `KadrRAW.exe`. If your previous version stored them in AppData, [transfer your data before the first launch](#local-data).
+If you are moving from a per-user installation to Program Files, [transfer your data before the first launch](#local-data).
 
-- **[Download the installer](https://github.com/KN-develop/kadr-raw/releases/latest/download/KadrRAW-Setup-x64.exe)**. Run `KadrRAW-Setup-x64.exe` and choose a folder. The default is `%USERPROFILE%\Kadr RAW`. Setup creates a Start menu shortcut and offers to add a desktop shortcut.
-- **[Download the portable ZIP](https://github.com/KN-develop/kadr-raw/releases/latest/download/KadrRAW-Windows-x64.zip)**. Extract `KadrRAW-Windows-x64.zip` to a folder such as `D:\app` and open **KadrRAW.exe**.
+- **[Download the installer](https://github.com/KN-develop/kadr-raw/releases/latest/download/KadrRAW-Setup-x64.exe)**. Run `KadrRAW-Setup-x64.exe` and approve the request for administrator privileges. Setup installs the app for all users in `%ProgramFiles%\Kadr RAW` by default. You can choose another folder. Setup creates a Start menu shortcut and offers to add a desktop shortcut.
+- **[Download the portable ZIP](https://github.com/KN-develop/kadr-raw/releases/latest/download/KadrRAW-Windows-x64.zip)**. Extract `KadrRAW-Windows-x64.zip` to a writable folder such as `D:\app` and open **KadrRAW.exe**.
 
-Both versions use .NET Framework 4.8 or later and the built-in Windows Portable Devices driver. Neither requires administrator privileges or a network connection.
+Both versions use .NET Framework 4.8 or later and the built-in Windows Portable Devices driver. You can run the app and use the portable ZIP without administrator privileges. Both versions work offline.
 
 On a fresh installation, **My recipes** is empty. To add a recipe, save your current settings or click **Import** and choose a file. The app never installs recipe collections or searches for X RAW Studio profiles automatically.
 
@@ -49,11 +51,11 @@ The full license text is available in English in `LICENSE.txt` and under **F1 �
 
 The app first looks for an embedded JPEG preview, which requires no extra codecs. For NEF, CR2, CR3, ARW, SR2, SRF, DNG, and RAW files without a usable preview, the app tries a compatible RAW codec installed in Windows, such as Raw Image Extension. Several formats share the `.raw` extension. If neither a preview nor a compatible codec is available, the file stays in the filmstrip without an image. You can still select and label it.
 
-1. In **Folders** on the left, click an arrow to expand a branch or click a folder name to view its photos. You can also press **Ctrl+O** or drag a folder or photo into the window. The folder tree shows the current folder. Click the circular arrow to refresh the tree.
+1. In **Folders** on the left, click an arrow to expand a branch or click a folder name to view its photos. You can also press **Ctrl+O** or drag a folder or photo into the window. The tree shows the volume label next to each drive letter when available. Click the circular arrow to refresh the tree and volume labels.
 2. Click a thumbnail or use the arrow keys. To select multiple files, click the boxes in the upper-left corners of the thumbnails. **Ctrl+click** adds or removes a single file, **Shift+click** selects a range, and **Ctrl+Shift+click** adds a range to the selection. In the filmstrip, check marks identify selected files and a bright border marks the current photo.
 3. Under **Apply label** on the right, choose a color for the entire selection. **Ctrl+Z** restores all previous labels in one step. **Advance after labeling** moves to the next photo only when a single file is selected.
-4. In **Cull**, press **Delete** or click **Move to Recycle Bin…** at the bottom right. Review the file list and confirm once for the entire selection. A paired file moves only if you select it too. To skip the prompt next time, select **Don’t ask again** and confirm. To bring back the prompt, click the gear in the upper-right corner, enable **Confirm before deleting photos**, and click **Save**.
-5. **Develop** shows only RAF and JPEG files. You can develop only RAF files taken with the connected camera. When you switch modes, your filters stay in place and only visible files stay selected. The top bar shows the total number of selected files and how many are RAF files. In full screen, the selection count stays above the photo.
+4. In **Cull**, press and release **Delete** or click **Move to Recycle Bin…** at the bottom right. Review the file list and confirm once for the entire selection. A paired file moves only if you select it too. To skip the prompt next time, select **Don’t ask again** and confirm. To bring back the prompt, click the gear in the upper-right corner, enable **Confirm before deleting photos**, and click **Save**.
+5. **Develop** shows only RAF and JPEG files. For development, the camera model recorded in the RAF file must match the connected camera model. When you switch modes, your filters stay in place and only visible files stay selected. The top bar shows the total number of selected files and how many are RAF files. In full screen, the selection count stays above the photo.
 
 ### Filters and paired photos
 
@@ -142,7 +144,7 @@ FP1 stores one active shift pair. On import, the remaining pairs start at zero. 
 
 ## Camera banks and local copies
 
-The first time you open **Develop**, the app reads the C1–C7 names and settings from the connected X-T30 II. Click **Check USB** or **↻** to read them again. The **Camera banks** section shows the names from the camera. When the camera is disconnected, the last copy remains available. The app automatically updates PC banks that have no local edits with the corresponding camera settings.
+The first time you open **Develop**, the app tries to read the C1–C7 names and settings from the connected camera. Click **Check USB** or **↻** to read them again. The **Camera banks** section shows the names from the camera. When the camera is disconnected, the last copy remains available. The app automatically updates PC banks that have no local edits with the corresponding camera settings.
 
 1. Select a named bank and click **Apply on PC**. The app copies its settings to the PC bank with the same number. It uses the camera's active R/B pair and keeps local shifts for the other modes. Use the C1–C7 buttons to switch quickly between working copies.
 2. Click **Save as…** or press Ctrl+S to create a named recipe on your computer. Saving on the PC and developing photos leave the camera's shooting banks unchanged.
@@ -163,23 +165,28 @@ Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure c
 
 ## Developing photos over USB
 
-1. Close X RAW Studio and any other apps using the camera. Charge the battery. On the X-T30 II, select **USB RAW CONV./BACKUP RESTORE** in the connection settings, connect a USB data cable, and turn on the camera.
-2. Click **Check USB**. The app opens a session, reads the camera mode, and refreshes the banks. Even if the check succeeds, the camera may reject a particular RAF file or combination of settings.
-3. Select a RAF file taken with this camera. If needed, click **Preview** or enable **Auto preview**. Generating a preview leaves the photo folder and the camera's shooting banks untouched.
+1. Close X RAW Studio and any other apps using the camera. Charge the battery. Select **USB RAW CONV./BACKUP RESTORE** in the camera’s connection settings, connect a USB data cable, and turn on the camera.
+2. Click **Check USB**. If a compatibility warning appears, choose **Continue** or **Cancel**. After cancelling, click **Check USB** to try again. The app checks the camera mode and tries to read the banks. Even if the check succeeds, the camera may reject a particular RAF file or combination of settings.
+3. Select a RAF file shot with the same camera model. If needed, click **Preview** or enable **Auto preview**. Generating a preview leaves the photo folder and the camera's shooting banks untouched.
 4. Click **Save JPEG alongside RAF** or press Enter to save a JPEG in the original folder and select it in the filmstrip. If a JPEG with that name already exists, the app adds `_1`, then `_2`, and so on. Click **Back to RAF** to resume editing the original. Click **…** next to the main button to choose another folder.
 5. Click **Develop selected RAFs** or press Enter to apply the selected bank or recipe to every selected RAF file. If you edited individual settings without selecting a bank, the app applies only those changes and takes the remaining settings from each RAF file. It skips JPEGs. Before starting, check the RAF count, settings, and destination folder. Your selection and current photo stay in place after batch development.
 6. **Filtered** processes every RAF file in the current filmstrip, including files outside the selection. With no filters active, this includes all RAF files in the open folder. Developing a single photo clears the filters to show the result. Batch development keeps the filters in place. Click **All** to see all new JPEGs.
 7. To interrupt a batch, click **Stop after this photo**. Keep the camera on and the cable connected during transfers.
 
-The camera produces JPEG Fine images at L 3:2, 6240 × 4160, in sRGB. Cropping changes the output dimensions. HDR is unsupported. If you select a higher DR than the original allows, the app uses the maximum available for that photo and displays a notice. The recipe stays unchanged. An error stops the batch. If USB communication fails, check the connection mode, cable, camera model, RAF compatibility, and other apps using the camera. For troubleshooting, save the error message, including the command or field number.
+The app requests a Fine JPEG from the camera at size L (3:2) in sRGB. Output dimensions depend on the camera model and crop. HDR is unsupported. If you select a higher DR than the original allows, the app uses the maximum available for that photo and displays a notice. The recipe stays unchanged. An error stops the batch. If USB communication fails, check the connection mode, cable, camera model, RAF compatibility, and other apps using the camera. For troubleshooting, save the error message, including the command or field number.
 
 For each request, the app sends the original RAF file to the camera, reads the profile, applies the changes, and checks the response before starting development. It sends only the active R/B pair. Development leaves the camera's C1–C7 shooting banks intact. The app checks the list of camera objects before and after development. Once it has saved and verified the result locally, it removes only the temporary JPEG created for that request. The app never substitutes the embedded preview for the developed image.
 
 ## Local data
 
-Each copy of Kadr RAW uses its own `data` folder next to `KadrRAW.exe`, even when launched from a shortcut. You can move this folder with the app. Kadr RAW never reads or writes settings in AppData.
+Press **F1** and look for **Data folder** to see the current path.
 
-**Upgrading from an older version.** Before the first launch, close Kadr RAW, create an empty `data` folder next to `KadrRAW.exe`, and copy the contents of `%LOCALAPPDATA%\KadrRaw` into it. Check that `workspace.json` is directly inside `data`. If `data` already contains files, set them aside first. The app does not merge profiles automatically.
+- The **all-users installation** stores each user’s data in `%LOCALAPPDATA%\KadrRaw\data`.
+- The **portable ZIP** keeps `data` next to `KadrRAW.exe`. You can move this folder with the app.
+
+**Upgrading from an older version.** Close Kadr RAW. If you previously installed the app for your account only, copy the old `data` folder (usually `%USERPROFILE%\Kadr RAW\data`) into `%LOCALAPPDATA%\KadrRaw\` before you first launch the new version. Check that `workspace.json` is directly inside `%LOCALAPPDATA%\KadrRaw\data`. If the new folder already contains data, back it up separately first. The app does not merge profiles automatically.
+
+To update a per-user installation in place, run `KadrRAW-Setup-x64.exe /CURRENTUSER` and select the existing folder. In this mode, the app continues to store `data` next to `KadrRAW.exe`.
 
 Files and folders appear in `data` as you use the app.
 
@@ -191,11 +198,13 @@ Files and folders appear in `data` as you use the app.
 - `backups` holds camera bank backups. The default folder for exporting recipes is `exports`.
 - `proof` holds temporary preview JPEGs. The app deletes its copy after reading it successfully. Finished JPEGs go alongside the RAF files or in the folder you choose.
 
-**Updates and backups.** Close the app and copy `data` to a safe place. Run the new installer and select the existing folder. For the portable ZIP, replace only `KadrRAW.exe`, `README.md`, `README.en.md`, and `LICENSE.txt`. Both methods preserve `data`. To share the app, distribute the installer or ZIP. Your working folder contains personal data.
+**Updates and backups.** Close the app and copy `data` to a safe place. When updating in the same installation mode, run the new installer and select the existing folder. For the portable ZIP, replace only `KadrRAW.exe`, `README.md`, `README.en.md`, and `LICENSE.txt`. Both methods preserve `data`. To share the app, distribute the installer or ZIP. Your working folder contains personal data.
 
 ## Uninstalling
 
-Close Kadr RAW. In Windows Settings, find **Kadr RAW** in the list of installed apps and click **Uninstall**. Both boxes are unchecked by default, keeping all data for reinstallation. You can select either or both before confirming.
+Close Kadr RAW. In Windows Settings, find **Kadr RAW** in the list of installed apps and click **Uninstall**. Uninstalling the all-users version preserves each user’s `data` folder.
+
+If you installed with `/CURRENTUSER`, you can select the data to remove. Both boxes are unchecked by default.
 
 - **Delete application settings** removes `data\workspace.json` and `workspace.json.bak`, including the C1–C7 working banks on your PC.
 - **Delete saved recipes (presets)** removes `data\presets.json` and `presets.json.bak`. Selecting it warns you that deletion cannot be undone. Choose **No, keep recipes** or close the warning to uncheck the box. Even after **Yes, delete**, the files stay in place until you confirm the uninstall.
@@ -232,10 +241,9 @@ Tests cover an empty library, manual import, saving, search, migration from the 
 
 - [ExifTool, FujiFilm tags](https://exiftool.sourceforge.net/TagNames/FujiFilm.html)
 - [Adobe, cropping and rotating images in Camera Raw](https://helpx.adobe.com/camera-raw/desktop/edit-and-enhance-images/crop-rotate-and-geometry/rotate-crop-retouch-images-camera.html)
-- [FUJIFILM X-T30 II specifications](https://fujifilm-dsc.com/en-int/manual/x-t30-2/technical_notes/spec/index.html)
 - [Microsoft, reading PTP device properties with WPD](https://learn.microsoft.com/en-us/windows/win32/wpd_sdk/issuing-the-getdevicepropvalue-command)
 - [The RAF format in libopenraw](https://libopenraw.pages.freedesktop.org/formats/raf/)
 - [Research on the FUJIFILM RAW conversion protocol](https://github.com/zgrimz/fujifilm-ptp-reference/blob/main/docs/05-raw-conversion.md)
 - [D185 profile structure](https://github.com/zgrimz/fujifilm-ptp-reference/blob/main/docs/06-conversion-profile.md) and [parameter codes](https://github.com/zgrimz/fujifilm-ptp-reference/blob/main/docs/03-encodings.md)
 
-Kadr RAW is independent of FUJIFILM. USB operation has been tested on the X-T30 II. Other firmware versions may behave differently.
+Kadr RAW is independent of FUJIFILM. USB features may vary by camera model and firmware version.

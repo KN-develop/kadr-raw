@@ -21,10 +21,13 @@ namespace RawDesk
             throw new Exception("Camera banks: accepted "+label);
         }
 
-        // A simulated X-T30 II. No discovery, COM calls or writes to real devices.
-        sealed class Mock : IPtp
+        // A simulated camera. No discovery, COM calls or writes to real devices.
+        internal sealed class Mock : IPtp
         {
-            public string Model {get{return "X-T30 II";}}
+            public string Model {get;set;}
+            public string DeviceId {get;set;}
+            public int Reads;
+            public bool Disposed;
             public int Selected=4;
             public readonly string[] Names={"","First","","Third","Fourth","Fifth","Sixth","Seventh"};
             public readonly Dictionary<uint,int>[] Values=new Dictionary<uint,int>[8];
@@ -34,6 +37,7 @@ namespace RawDesk
             public bool IgnoreSelect, FailNameRead;
             public Mock()
             {
+                Model="X-T30 II";
                 for(int n=1;n<8;n++)
                 {
                     int wb=n==1?0x8021:n==7?4:2;
@@ -47,10 +51,11 @@ namespace RawDesk
                     Pairs[n][wb]=n==7?new[]{9,-9}:new[]{-3,-1};
                 }
             }
-            public void Dispose() {}
+            public void Dispose() { Disposed=true; }
             public void Command(ushort op,params uint[] args) { throw new Exception("unexpected command"); }
             public byte[] Read(ushort op,params uint[] args)
             {
+                Reads++;
                 Assert(op==0x1015,"read operation");
                 uint code=args.Single();
                 var fields=Values[Selected];

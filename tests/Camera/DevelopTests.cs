@@ -42,12 +42,12 @@ namespace RawDesk
             return data;
         }
 
-        private static byte[] Frame()
+        private static byte[] Frame(string code)
         {
             byte[] data = new byte[621];
             data[0] = 28;
             data[2] = 8;
-            Encoding.Unicode.GetBytes("FF159508").CopyTo(data, 3);
+            Encoding.Unicode.GetBytes(code).CopyTo(data, 3);
             new[] { 0, 2, 7, 7, 2, 0, 100, 0, 1, 1, 1, 1 }
                 .SelectMany(n => BitConverter.GetBytes(n)).ToArray().CopyTo(data, 509);
             return data;
@@ -75,7 +75,9 @@ namespace RawDesk
 
         private sealed class Camera : IPtp
         {
-            public string Model { get { return "X-T30 II"; } }
+            public string Name = "X-T30 II", ProfileCode = "FF159508";
+            public string Model { get { return Name; } }
+            public string DeviceId { get { return "develop"; } }
             public byte[] Source, Output;
             public Action<byte[]> ProfileWritten;
             public Action<string,byte[]> Saved;
@@ -124,7 +126,7 @@ namespace RawDesk
                 if (op == 0x1015)
                 {
                     Check(args.Single() == 0xD185 && Uploads == 1, "profile read");
-                    return ++profileReads == 1 ? Frame() : profile;
+                    return ++profileReads == 1 ? Frame(ProfileCode) : profile;
                 }
                 if (op == 0x1007)
                 {
@@ -175,6 +177,42 @@ namespace RawDesk
             public void Dispose() { }
         }
 
+        private static void OtherModels(string root, string input, Recipe recipe, byte[] preview)
+        {
+            string output = Path.Combine(root, "other");
+            byte[] raf = Raf("X-T5");
+            File.WriteAllBytes(input, raf);
+            var mismatch = new Camera { Name = "X-T50" };
+            try { Develop.Render(mismatch, input, recipe, true, output, null); throw new Exception("Different model RAF accepted"); }
+            catch (InvalidDataException) { Check(mismatch.Uploads == 0, "other model RAF preflight"); }
+
+            var camera = new Camera { Name = "FUJIFILM X-T5", ProfileCode = "FF123456", Source = raf,
+                Output = Jpeg(7728, 5152), DirectoryPath = output, Full = true };
+            int limit = 0;
+            string path = Develop.Render(camera, input, recipe, true, output, null, (wanted, actual) => limit = actual);
+            Check(limit == 100 && camera.Deletes == 1 && File.ReadAllBytes(path).SequenceEqual(camera.Output),
+                "other model full-size output and profile");
+
+            var unknown = new Camera { Name = "", ProfileCode = "FA123456", Source = raf, Output = preview, DirectoryPath = output };
+            Develop.Render(unknown, input, recipe, false, output, null, delegate { });
+            Check(unknown.Uploads == 1 && unknown.Deletes == 1, "Windows model unavailable");
+
+            var small = new Camera { Name = "X-T5", Source = raf, Output = preview, DirectoryPath = output, Full = true };
+            try { Develop.Render(small, input, recipe, true, output, null, delegate { }); throw new Exception("Thumbnail exported"); }
+            catch (IOException) { Check(small.Downloads == 1 && small.Deletes == 0, "keep invalid export on device"); }
+
+            File.WriteAllBytes(input, Raf(""));
+            var missing = new Camera { Name = "" };
+            try { Develop.Render(missing, input, recipe, true, output, null); throw new Exception("Missing RAF model accepted"); }
+            catch (InvalidDataException) { Check(missing.Uploads == 0, "validate RAF even without Windows model"); }
+
+            byte[] testedRaf = Raf("X-T30 II");
+            File.WriteAllBytes(input, testedRaf);
+            var tested = new Camera { Source = testedRaf, Output = camera.Output, DirectoryPath = output, Full = true };
+            try { Develop.Render(tested, input, recipe, true, output, null, delegate { }); throw new Exception("Wrong tested size accepted"); }
+            catch (IOException) { Check(tested.Downloads == 1 && tested.Deletes == 0, "tested sensor size must match"); }
+        }
+
         private static void Run(string root)
         {
             byte[] full = Jpeg(6240, 4160), preview = Jpeg(120, 80);
@@ -183,7 +221,7 @@ namespace RawDesk
             string existing = Path.Combine(output, "DSCF0012.jpg");
             byte[] raf = Raf("X-T30 II");
             var recipe = new Recipe { WB = 2, Red = 3, Blue = -6 };
-            foreach (byte[] bad in new[] { Raf("X-T30"), Raf("X-T30 III"), raf.Take(800).ToArray(), new byte[108] })
+            foreach (byte[] bad in new[] { Raf("X-T30"), Raf("X-T30 III"), Raf(""), raf.Take(800).ToArray(), new byte[108] })
             {
                 File.WriteAllBytes(input, bad);
                 var invalid = new Camera();
@@ -228,6 +266,7 @@ namespace RawDesk
                 int count = Directory.Exists(destination) ? Directory.GetFiles(destination).Length : 0;
                 Check(count == (saved ? 1 : 0), "saved result handling " + fault);
             }
+            OtherModels(root, input, highDR, preview);
         }
 
         [STAThread]

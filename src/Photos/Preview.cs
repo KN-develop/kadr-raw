@@ -23,14 +23,15 @@ namespace RawDesk
         {
             get { return TakenAt.HasValue ? TakenAt.Value.ToString(L.T("dd.MM.yyyy HH:mm:ss"), CultureInfo.InvariantCulture) : ""; }
         }
-        public string Dimensions { get; set; }
+        public int Width, Height;
+        public string Dimensions { get { return Width>0 && Height>0 ? Width+" × "+Height : ""; } }
         public int PreviewWidth { get; set; }
         public int PreviewHeight { get; set; }
         public Recipe AsShot = new Recipe();
 
         public PhotoInfo()
         {
-            Camera = Lens = Aperture = Iso = Dimensions = "";
+            Camera = Lens = Aperture = Iso = "";
         }
     }
 
@@ -153,7 +154,8 @@ namespace RawDesk
             // The sensor dimensions can differ from the embedded JPEG.
             info.PreviewWidth = swap ? frame.PixelHeight : frame.PixelWidth;
             info.PreviewHeight = swap ? frame.PixelWidth : frame.PixelHeight;
-            info.Dimensions = (swap ? height : width) + " × " + (swap ? width : height);
+            info.Width = swap ? height : width;
+            info.Height = swap ? width : height;
             if (!Frame.CullOnly(path)) info.AsShot=FujiMetadata.Read(stream);
         }
 

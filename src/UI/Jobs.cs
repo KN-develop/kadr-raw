@@ -31,9 +31,8 @@ namespace RawDesk
             {
                 var source=await Task.Run(delegate
                 {
-                    using(var camera=openCamera()) return CameraWhiteBalance.Read(camera);
+                    using(var camera=OpenCamera()) return CameraWhiteBalance.Read(camera);
                 });
-                T("Usb").Text=FujiTransport.SupportedModel+"   ·   USB";
                 if(request!=revision || !edit) { Note(L.T("Банк изменился. Повторите чтение ББ.")); return; }
                 string label=Recipe.ModeNames[Array.IndexOf(Recipe.Modes,source.WB)];
                 if(source.WB==0x8007) label+=" "+source.Kelvin+" K";
@@ -43,7 +42,8 @@ namespace RawDesk
                     Active.TakeWhiteBalance(source); Edit(); Sync(); Note(L.T("Сдвиг ББ перенесён с камеры"));
                 }
             }
-            catch(Exception e) { T("Usb").Text=L.T("Проверить USB"); Error(e.Message); }
+            catch(OperationCanceledException) { SetUsbModel(null); }
+            catch(Exception e) { SetUsbModel(null); Error(e.Message); }
             finally { Busy(false,false); }
         }
         void Activity(string message)
@@ -157,7 +157,7 @@ namespace RawDesk
                 var progress=new Progress<string>(text=>{ if(busy) Activity(text); }) as IProgress<string>;
                 await Task.Run(delegate
                 {
-                    using(var camera=openCamera())
+                    using(var camera=OpenCamera())
                     {
                         foreach(var f in input)
                         {
@@ -172,11 +172,11 @@ namespace RawDesk
                         }
                     }
                 });
-                T("Usb").Text=FujiTransport.SupportedModel+"   ·   USB";
             }
+            catch(OperationCanceledException) { SetUsbModel(null); }
             catch(Exception e)
             {
-                T("Usb").Text=L.T("Проверить USB");
+                SetUsbModel(null);
                 failure=e.Message;
             }
             finally
@@ -235,7 +235,7 @@ namespace RawDesk
                 var v=Text(text); v.TextWrapping=TextWrapping.Wrap;
                 p.Children.Add(Field(key,v,146));
             };
-            line(L.T("Совместимость"),L.F("✓ FUJIFILM {0} — проверено. В этой версии USB доступен только для этой модели. Отбор снимков и работа с рецептами доступны без камеры.",FujiTransport.SupportedModel));
+            line(L.T("Совместимость"),L.F("Работа по USB проверена на FUJIFILM {0}. С другими моделями FUJIFILM можно продолжить после предупреждения. Для отбора снимков и работы с рецептами камера не нужна.",CameraModel.Tested));
             line(L.T("Язык интерфейса"),L.T("Нажмите шестерёнку, выберите язык и нажмите «Сохранить». Перезапуск не нужен."));
             line("Ctrl+O",L.F("Открыть папку. В «Отборе» доступны RAF, JPEG и файлы {0}. Для последних программа использует встроенное JPEG-превью или RAW-кодек Windows. В «Конвертации» видны только RAF и JPEG.",Frame.CullFormats));
             line("F2  /  F3",L.T("Отбор  /  Конвертация"));
@@ -265,7 +265,7 @@ namespace RawDesk
             line(L.T("C  /  Кадрировать"),L.T("Настроить рамку текущего RAF. Тяните за угол или сторону, Alt — от центра. Снаружи рамки мышь вращает снимок."));
             line("X  /  Alt+A  /  O",L.T("Поменять стороны рамки, зафиксировать пропорции или сменить сетку."));
             line("Enter  /  Esc",L.T("В режиме кадрирования сохранить рамку в data/crops или отменить изменения."));
-            line(L.T("Папка данных"),L.T("Настройки, метки и рецепты хранятся в папке data рядом с KadrRAW.exe. Для переноса закройте программу и скопируйте всю папку программы."));
+            line(L.T("Папка данных"),L.F("Настройки, метки и рецепты хранятся в папке {0}. Для переноса закройте программу и скопируйте эту папку.",Store.Root));
             p.Children.Add(SeparatorLine());
             var note=Text(L.T("Для проявки закройте X RAW Studio. На камере выберите USB RAW CONV./BACKUP RESTORE, подключите камеру и нажмите «Проверить USB». Используйте RAF этой камеры. Для записи съёмочного банка нажмите «Записать в камеру…» и подтвердите имя и номер."),13,Muted);
             note.TextWrapping=TextWrapping.Wrap; p.Children.Add(note);

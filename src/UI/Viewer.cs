@@ -18,7 +18,7 @@ namespace RawDesk
         Image picture;
         DisplayFrame local;
         BitmapSource proof, detail;
-        bool comparing, fullscreen;
+        bool comparing, fullscreen, deleteOnRelease;
         double zoom, panX, panY;
         Frame zoomOwner;
         Size zoomPixels;
@@ -78,6 +78,8 @@ namespace RawDesk
         }
         void DisplaySelection(int pos,bool scroll=true)
         {
+            // Never apply a held Delete to a different photo or group.
+            deleteOnRelease=false;
             int dir=pos<index?-1:1;
             index=pos;
             var target=pos<0?null:visible[pos];
@@ -302,6 +304,7 @@ namespace RawDesk
         }
         void OnKey(object sender,KeyEventArgs e)
         {
+            if(e.Key!=Key.Delete) deleteOnRelease=false;
             if(Cropping) { CropKey(e); return; }
             if(Keyboard.FocusedElement is TextBox) return;
             var combo=Keyboard.FocusedElement as ComboBox;
@@ -354,7 +357,11 @@ namespace RawDesk
                 case Key.C: if(edit && !e.IsRepeat && B("CropButton").IsEnabled) OpenCrop(); break;
                 case Key.NumPad0: Zoom(0); break;
                 case Key.Space: Compare(true); break;
-                case Key.Delete: if(!edit && !e.IsRepeat) DeletePhoto(); break;
+                // Confirmation or the shell's Recycle Bin can consume the key-up
+                // in a nested message loop, making the next press look repeated.
+                case Key.Delete:
+                    if(!e.IsRepeat) deleteOnRelease=!edit && !busy && !deleting && current!=null;
+                    break;
                 case Key.Enter: if(edit && B("Export").IsEnabled && !e.IsRepeat) Export(false); break;
                 case Key.Escape: if(fullscreen) Fullscreen(); else if(strip.SelectedItems.Count>1) Select(index); else if(zoom>0) Zoom(0); else if(HasFilters) Filter(-1); break;
                 default: return;

@@ -7,6 +7,7 @@ namespace RawDesk
     internal sealed class WhiteBalanceTests : IPtp
     {
         public string Model {get {return "X-T30 II";}}
+        public string DeviceId {get {return "white-balance";}}
         public void Dispose() {}
         public void Command(ushort op,params uint[] args) {throw new Exception("Unexpected PTP command on read");}
         public void Write(ushort op,byte[] data,params uint[] args) {throw new Exception("Unexpected PTP write on read");}

@@ -432,7 +432,7 @@
      <Border x:Name="CropActions" DockPanel.Dock="Bottom" BorderBrush="#393B40" BorderThickness="0,1,0,0" Background="#25262A" Padding="15,12" Visibility="Collapsed">
       <DockPanel>
        <Button DockPanel.Dock="Right" x:Name="CropCancel" Content="Отмена" Margin="7,0,0,0" ToolTip="Отменить правки · Esc"/>
-      <Button x:Name="CropApply" Style="{StaticResource accent}" Content="Применить" ToolTip="Сохранить кадрирование в папке программы · Enter"/>
+      <Button x:Name="CropApply" Style="{StaticResource accent}" Content="Применить" ToolTip="Сохранить кадрирование в папке данных · Enter"/>
       </DockPanel>
      </Border>
      <Grid>

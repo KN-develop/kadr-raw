@@ -9,11 +9,12 @@ AppPublisher=Николай Иванов
 VersionInfoVersion={#AppVersionFull}
 VersionInfoProductName=Kadr RAW
 VersionInfoDescription=Kadr RAW Setup
-DefaultDirName={%USERPROFILE}\Kadr RAW
+DefaultDirName={autopf}\Kadr RAW
 DisableDirPage=no
 AppendDefaultDirName=no
 DisableProgramGroupPage=yes
-PrivilegesRequired=lowest
+PrivilegesRequired=admin
+PrivilegesRequiredOverridesAllowed=commandline
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 AppMutex=Local\KadrRawDesktop
@@ -32,10 +33,8 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "ru"; MessagesFile: "compiler:Languages\Russian.isl"
 
 [Messages]
-ru.SelectDirLabel3=Выберите папку с правом записи. Kadr RAW сохраняет настройки и рецепты в подпапке data.
-en.SelectDirLabel3=Choose a writable folder. Kadr RAW saves your settings and recipes in its data subfolder.
-ru.ConfirmUninstall=Удалить %1 и отмеченные данные?
-en.ConfirmUninstall=Remove %1 and the selected data?
+ru.ConfirmUninstall=Удалить %1?
+en.ConfirmUninstall=Remove %1?
 
 [CustomMessages]
 ru.Framework=Для запуска Kadr RAW требуется .NET Framework 4.8 или более поздняя версия.
@@ -72,12 +71,19 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README.en.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
 
+[INI]
+; Only machine installations use a data folder in each user's profile.
+Filename: "{app}\KadrRAW.installed.ini"; Section: "Setup"; Key: "Version"; String: "{#AppVersionShort}"; Check: IsAdminInstallMode
+
+[UninstallDelete]
+Type: files; Name: "{app}\KadrRAW.installed.ini"; Check: IsAdminInstallMode
+
 [Icons]
-Name: "{userprograms}\Kadr RAW"; Filename: "{app}\KadrRAW.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\Kadr RAW"; Filename: "{app}\KadrRAW.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Kadr RAW"; Filename: "{app}\KadrRAW.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Kadr RAW"; Filename: "{app}\KadrRAW.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\KadrRAW.exe"; Description: "{cm:LaunchProgram,Kadr RAW}"; WorkingDir: "{app}"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\KadrRAW.exe"; Description: "{cm:LaunchProgram,Kadr RAW}"; WorkingDir: "{app}"; Flags: postinstall runasoriginaluser nowait skipifsilent
 
 [Code]
 var
@@ -96,9 +102,12 @@ var
 begin
   Result := '';
   Folder := AddBackslash(WizardDirValue);
-  if not FileExists(Folder + 'KadrRAW.exe') and
-    (FileExists(Folder + 'README.md') or FileExists(Folder + 'README.en.md') or
-     FileExists(Folder + 'LICENSE.txt')) then
+  { Keep all-users installs separate from portable and per-user copies. }
+  if FileExists(Folder + 'KadrRAW.exe') then begin
+    if IsAdminInstallMode <> FileExists(Folder + 'KadrRAW.installed.ini') then
+      Result := CustomMessage('OtherFiles');
+  end else if FileExists(Folder + 'README.md') or FileExists(Folder + 'README.en.md') or
+    FileExists(Folder + 'LICENSE.txt') or FileExists(Folder + 'KadrRAW.installed.ini') then
     Result := CustomMessage('OtherFiles');
 end;
 
@@ -178,7 +187,8 @@ begin
   DeletePresets := False;
   PresetsConfirmed := False;
   Result := True;
-  if UninstallSilent then Exit;
+  { An elevated uninstaller must never modify individual users' profiles. }
+  if IsAdminInstallMode or UninstallSilent then Exit;
 
   Form := CreateCustomForm(448, 232, True, True);
   try

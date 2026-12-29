@@ -39,6 +39,13 @@ jobs:
         run: |
           .\build.ps1 -Test -Package -Installer -IsccPath "$env:RUNNER_TEMP\InnoSetup\ISCC.exe"
 
+      - name: Test default installation in Program Files and uninstall
+        shell: pwsh
+        timeout-minutes: 3
+        env:
+          KADR_TEST_RUNNER: ${{ runner.environment }}
+        run: .\tests\Installer\Smoke.ps1
+
       - name: Verify release files and write SHA-256 checksums
         shell: pwsh
         run: |
