@@ -9,6 +9,12 @@ namespace RawDesk
 {
     internal sealed partial class Shell
     {
+        internal static readonly Lazy<Cursor> CropRotateCursor=new Lazy<Cursor>(delegate
+        {
+            using(var stream=typeof(Shell).Assembly.GetManifestResourceStream("Rotate.cur"))
+                return new Cursor(stream,true);
+        });
+
         Rect cropArea;
         Crop dragCrop;
         enum CropTool { Move, Resize, Rotate, Level }
@@ -41,13 +47,17 @@ namespace RawDesk
             double scale=Math.Min((w-44)/(turn?sh:sw),(h-44)/(turn?sw:sh));
             sw*=scale; sh*=scale;
             var image=Q<Image>("CropPicture");
+            bool sourceChanged=image.Source!=source;
             image.Source=source;
             Locate(image,(w-sw)/2,(h-sh)/2,sw,sh);
             var m=System.Windows.Media.Matrix.Identity;
             m.Rotate(draft.Turns*90); m.Scale(draft.FlipX?-1:1,draft.FlipY?-1:1); m.Rotate(draft.Angle);
             image.RenderTransform=new MatrixTransform(m);
+            if(sourceChanged) DrawHistogram();
+            else RefreshHistogramPoint();
             double cw=turn?sh:sw,ch=turn?sw:sh;
             cropArea=new Rect((w-cw)/2,(h-ch)/2,cw,ch);
+            RefreshCropCursor();
             Rect r=CropRect();
             guides.Children.Clear();
             var mask=new GeometryGroup { FillRule=FillRule.EvenOdd };
@@ -95,6 +105,11 @@ namespace RawDesk
             int outputH=Math.Max(1,(int)Math.Round((turn?width:height)*draft.Height,MidpointRounding.AwayFromZero));
             T("CropSize").Text=L.F("{0} × {1} пикс.   ·   {2:0.#} Мп",outputW,outputH,(long)outputW*outputH/1000000.0);
         }
+        void RefreshCropCursor()
+        {
+            // The frame can move under a stationary mouse. Keep the active drag tool until release.
+            if(dragCrop==null && surface.IsMouseOver) HitCrop(Mouse.GetPosition(surface));
+        }
         CropTool HitCrop(Point p)
         {
             var r=CropRect();
@@ -109,7 +124,7 @@ namespace RawDesk
                     handleX==handleY?Cursors.SizeNWSE:Cursors.SizeNESW;
                 return CropTool.Resize;
             }
-            surface.Cursor=Cursors.Hand; return CropTool.Rotate;
+            surface.Cursor=CropRotateCursor.Value; return CropTool.Rotate;
         }
         void CropDown(object sender,MouseButtonEventArgs e)
         {
@@ -140,10 +155,9 @@ namespace RawDesk
             }
             DrawCrop();
         }
-        void CropMove(object sender,MouseEventArgs e)
+        internal void CropMove(Point p)
         {
             if(!Cropping) return;
-            Point p=e.GetPosition(surface);
             if(dragCrop==null) HitCrop(p);
             else UpdateDrag(p);
         }

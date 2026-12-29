@@ -72,6 +72,25 @@ namespace RawDesk
                 "Crop editor must reopen on the full frame with guides");
         }
 
+        static void CheckCursors(Shell shell)
+        {
+            var surface=shell.Q<Canvas>("CropSurface");
+            double left=Canvas.GetLeft(shell.Q<Image>("CropPicture")),y=surface.ActualHeight/2;
+            var outside=new Point(left-15,y);
+            shell.CropMove(outside);
+            Require(surface.Cursor==Shell.CropRotateCursor.Value,"Missing rotation cursor outside the frame");
+            shell.CropMove(new Point(left-5,y));
+            Require(surface.Cursor==Cursors.SizeWE,"Rotation cursor overlaps the resize handle");
+            shell.CropMove(new Point(surface.ActualWidth/2,y));
+            Require(surface.Cursor==Cursors.SizeAll,"Missing move cursor inside the frame");
+            Click(shell,"CropStraighten");
+            shell.CropMove(outside);
+            Require(surface.Cursor==Cursors.Cross,"Straightening must keep the crosshair outside the frame");
+            Click(shell,"CropStraighten");
+            shell.CropMove(outside);
+            Require(surface.Cursor==Shell.CropRotateCursor.Value,"Rotation cursor did not return");
+        }
+
         static void ExportBoth(Shell shell,string roll)
         {
             Click(shell,"SelectAll");
@@ -138,15 +157,24 @@ namespace RawDesk
                 Picture(shell,"A.RAF",96,64);
                 Click(shell,"Convert");
                 OpenCrop(shell);
+                CheckCursors(shell);
                 var aspect=shell.Q<ComboBox>("CropAspect");
                 var angle=shell.Q<Slider>("CropAngle");
                 Require(aspect.IsVisible && angle.IsVisible,"No aspect or angle control");
-                Click(shell,"CropLock"); Require(aspect.SelectedIndex==1,"Lock original ratio");
+                Require(aspect.SelectedIndex==1,"New crop must lock the original ratio");
                 Click(shell,"CropLock"); Require(aspect.SelectedIndex==0,"Unlock aspect");
+                Click(shell,"CropLock"); Require(aspect.SelectedIndex==1,"Lock original ratio");
                 aspect.SelectedIndex=3;
                 Click(shell,"CropSwap"); Require(aspect.SelectedIndex==9,"Portrait swap");
                 Click(shell,"CropRight"); Require(aspect.SelectedIndex==3,"Rotate crop");
+                var surface=shell.Q<Canvas>("CropSurface");
+                var upperLeft=new Point(surface.ActualWidth/2-20,surface.ActualHeight/2-20);
+                InfoPanelTests.Marker(shell,upperLeft,160);
+                Click(shell,"CropFlipX");
+                InfoPanelTests.Marker(shell,upperLeft,20);
+                InfoPanelTests.Marker(shell,new Point(1,1),-1);
                 Click(shell,"CropReset");
+                Require(aspect.SelectedIndex==1,"Reset must lock the original ratio");
                 aspect.SelectedIndex=7; aspect.SelectedIndex=9;
                 aspect.SelectedIndex=2;
                 TestSuite.Capture(shell,"crop-square");
@@ -173,6 +201,10 @@ namespace RawDesk
                 OpenCrop(shell);
                 Click(shell,"CropReset"); Click(shell,"CropApply");
                 Picture(shell,"A.RAF",96,64);
+                OpenCrop(shell);
+                Click(shell,"CropApply");
+                Picture(shell,"A.RAF",96,64);
+                InfoPanelTests.Marker(shell,upperLeft,20);
                 Require(CropStore.Read(a).IsEmpty && File.ReadAllBytes(a).SequenceEqual(raf) &&
                     File.ReadAllBytes(b).SequenceEqual(raf),"Reset failed or changed RAF bytes");
                 Require(Directory.GetFiles(roll,"*.xmp").Length==0,"Crop settings leaked into the photo folder");

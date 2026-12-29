@@ -1,4 +1,4 @@
-# Kadr RAW 0.9.0 · Windows x64
+# Kadr RAW 0.9.1 · Windows x64
 
 **Made by photographers, for photographers.**
 
@@ -112,9 +112,9 @@ You can edit a photo and load local recipes without selecting a bank. To keep yo
 ## Crop
 
 1. Select a RAF file in **Develop** and click **Crop** or press **C**. You can set the crop before or after generating a preview. The editor shows the entire photo, including any areas you cropped out earlier.
-2. Crop freely, keep the original aspect ratio, choose a preset, or enter your own ratio. Click the lock to keep the current ratio. Click **⇄** or press **X** to switch the crop between portrait and landscape.
-3. Drag the edges or corners of the crop box. Hold **Alt** to resize from the center or **Shift** to temporarily resize freely. Drag inside the box or use the arrow keys to move it. Hold **Shift** with the arrow keys to move in larger steps.
-4. To straighten the photo, drag outside the box, use the slider, or enter an angle from −45° to +45°. Click **Straighten along a line** and draw along the horizon or a vertical edge. You can also rotate in 90° steps, flip the image, and display grids. The output JPEG dimensions appear below the aspect ratio controls.
+2. The crop starts with the original aspect ratio locked. Click the lock or press **Alt+A** to unlock or lock the current ratio. You can also choose a preset or enter your own ratio. Click **⇄** or press **X** to switch the crop between portrait and landscape.
+3. Drag the edges or corners of the crop box. Hold **Alt** to resize from the center. When the ratio is unlocked, hold **Shift** to keep the current ratio temporarily. Drag inside the box or use the arrow keys to move it. Hold **Shift** with the arrow keys to move in larger steps.
+4. To rotate the photo, move outside the box and drag when the curved double-headed arrow appears. You can also use the slider or enter an angle from −45° to +45°. Click **Straighten along a line** and draw along the horizon or a vertical edge. You can also rotate in 90° steps, flip the image, and display grids. The output JPEG dimensions appear below the aspect ratio controls.
 5. Click **Apply**, press **Enter**, or double-click inside the box. Click **Cancel** or press **Esc** to restore the previous crop. Apply changes before switching photos. To remove the crop, choose **Reset → Apply**.
 
 Each RAF file keeps its own crop, including during batch development. The app applies the crop on the PC to the image returned by the camera. The embedded preview and the comparison view you see while holding Space show the same area. Cropped JPEGs are re-encoded at quality 97. With no crop, the app saves the camera's JPEG without re-encoding it.
@@ -187,7 +187,7 @@ Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure c
 
 - Click **Preview** or press **Shift+Enter** to develop a preview of the current RAF file using the camera. As you make further edits, the last result stays on screen with the message “Settings changed.” To preview a photo in a mixed selection, make a RAF file the current photo.
 - Hold **Space** to see the embedded RAF preview at the same zoom level and position. If a new automatic preview arrives while you hold Space, the app keeps it in memory. Release Space to see the latest available result.
-- The **Histogram** on the left shows the RGB distribution of the visible image and updates as you compare versions. Below it are the original photo's focal length, aperture, shutter speed, ISO, camera, lens, dimensions, and date. Click the arrow next to the heading to collapse or expand the panel. The app remembers its state.
+- The **Histogram** on the left shows the RGB distribution of the visible image and updates as you compare versions. In both **Cull** and **Develop**, hover over the photo to see a white dot on the histogram. It shows the brightness of the pixel under the pointer, with darker pixels on the left and brighter ones on the right. Below the histogram are the original photo's focal length, aperture, shutter speed, ISO, camera, lens, dimensions, and date. Click the arrow next to the heading to collapse or expand the panel. The app remembers its state.
 - Enable **Auto preview** using the checkbox above the preview button. It is off by default. When you turn it on, the camera develops the current RAF file and updates the result whenever you change a setting, choose a PC bank, or apply a recipe. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The previous result stays visible until the new one is ready. The app discards outdated results.
 - Click **Reset preview** above the photo to return to the embedded RAF preview while keeping your settings. Resetting the preview or switching photos prevents a pending result from appearing. Any USB transfer already in progress finishes normally. Clearing the checkbox stops automatic updates and leaves the last displayed result on screen.
 

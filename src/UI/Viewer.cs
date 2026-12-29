@@ -7,7 +7,6 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Input;
-using System.Windows.Shapes;
 using System.Windows.Interop;
 
 namespace RawDesk
@@ -47,6 +46,7 @@ namespace RawDesk
                 SelectCard(pos,modifiers);
             };
             picture.RenderTransform=imageOffset;
+            picture.SizeChanged+=delegate { RefreshHistogramPoint(); };
             stage.SizeChanged+=delegate { Scale(); };
             stage.MouseWheel+=delegate(object s,MouseWheelEventArgs e)
             {
@@ -69,10 +69,11 @@ namespace RawDesk
             };
             stage.MouseMove+=delegate(object s,MouseEventArgs e)
             {
-                if(!stage.IsMouseCaptured) return;
+                if(!stage.IsMouseCaptured) { RefreshHistogramPoint(); return; }
                 var p=e.GetPosition(stage);
                 Pan(p.X-anchor.X,p.Y-anchor.Y);
             };
+            stage.MouseLeave+=delegate { HideHistogramPoint(); };
             stage.MouseLeftButtonUp+=delegate { stage.ReleaseMouseCapture(); };
             Q<Canvas>("Histogram").SizeChanged+=delegate { DrawHistogram(); };
         }
@@ -158,28 +159,6 @@ namespace RawDesk
             for(int i=0;i<rows.Length;i++) { metadata[i].Text=rows[i]==""?"—":rows[i]; metadata[i].ToolTip=rows[i]; }
             if(local==null || local.Image==null) DrawHistogram();
         }
-        void DrawHistogram()
-        {
-            if(fullscreen || (edit && State.InfoCollapsed)) return;
-            var canvas=Q<Canvas>(edit?"InfoHistogram":"Histogram"); canvas.Children.Clear();
-            double w=canvas.ActualWidth,h=canvas.ActualHeight;
-            bool rendered=proof!=null && shownSource==proof;
-            var hist=shownHistogram;
-            Show(edit?"InfoNoData":"NoData",hist==null);
-            if(edit) T("HistogramSource").Text=hist==null?"":rendered?L.T("Предпросмотр"):current.PreviewTitle;
-            if(w<=0 || h<=0) return;
-            for(int i=1;i<4;i++) canvas.Children.Add(new Line{X1=w*i/4,X2=w*i/4,Y2=h,Stroke=Ink("#2B2D31")});
-            if(hist==null) return;
-            double top=hist.Max(c=>Math.Pow(c.Max(),.52));
-            string[] colors={"#FF686F","#49DCA1","#6C93FF"};
-            for(int c=0;c<3;c++)
-            {
-                var poly=new Polygon{Fill=Ink("#59"+colors[c].Substring(1)),Stroke=Ink(colors[c]),StrokeThickness=.75};
-                poly.Points.Add(new Point(0,h));
-                for(int i=0;i<128;i++) poly.Points.Add(new Point(w*i/127,h-Math.Pow(hist[c][i],.52)*(h-4)/Math.Max(1,top)));
-                poly.Points.Add(new Point(w,h)); canvas.Children.Add(poly);
-            }
-        }
         void Compare(bool original)
         {
             // A first automatic proof may arrive while Space is already down.
@@ -238,6 +217,7 @@ namespace RawDesk
             panX=Math.Min(mx,Math.Max(-mx,x)); panY=Math.Min(my,Math.Max(-my,y));
             imageOffset.X=left+panX;
             imageOffset.Y=top+panY;
+            RefreshHistogramPoint();
         }
         void Scale()
         {

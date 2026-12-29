@@ -57,8 +57,9 @@ namespace RawDesk
             Click("CropFlipY",delegate { MirrorCrop(false); });
             Click("CropStraighten",delegate { SetStraighten(!straighten); });
             surface.SizeChanged+=delegate { DrawCrop(); };
+            Q<Image>("CropPicture").SizeChanged+=delegate { RefreshHistogramPoint(); };
             surface.MouseLeftButtonDown+=CropDown;
-            surface.MouseMove+=CropMove;
+            surface.MouseMove+=(sender,e)=>CropMove(e.GetPosition(surface));
             surface.MouseLeftButtonUp+=CropUp;
             surface.LostMouseCapture+=delegate { dragCrop=null; DrawCrop(); };
         }
@@ -94,6 +95,7 @@ namespace RawDesk
             guides.Children.Clear();
             Show("CropSurface",false); Show("CropPanel",false); Show("CropActions",false);
             Show("OptionsScroll",true); Show("ExportPanel",edit);
+            DrawHistogram();
             T("Keys").Text=EditorKeys;
             UpdateBars();
             if(Win.IsActive) Keyboard.Focus(Win);
@@ -116,6 +118,7 @@ namespace RawDesk
             straighten=enabled;
             Highlight(B("CropStraighten"),enabled);
             surface.Cursor=enabled?Cursors.Cross:Cursors.Arrow;
+            RefreshCropCursor();
             T("CropTip").Text=enabled?L.T("Проведите линию вдоль горизонта или вертикали. Esc отменяет инструмент."):
                 L.T("Тяните за углы или стороны рамки. Внутри — перемещение, снаружи — поворот. Alt меняет размер от центра. Двойной щелчок применяет рамку.");
         }

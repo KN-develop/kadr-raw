@@ -37,6 +37,7 @@ namespace RawDesk
             shell.Pan(x*1000,y*1000);
             stage.UpdateLayout();
             int w=(int)stage.ActualWidth,h=(int)stage.ActualHeight;
+            InfoPanelTests.Marker(shell,new Point(w/2,h/2),expected);
             var bitmap=new RenderTargetBitmap(w,h,96,96,PixelFormats.Pbgra32);
             bitmap.Render(stage);
             var pixel=new byte[4];

@@ -7,7 +7,7 @@ namespace RawDesk
         public double Left,Top,Width=1,Height=1,Angle;
         public int Turns;
         public bool FlipX,FlipY;
-        public string Aspect="";
+        public string Aspect="original";
         public bool IsEmpty
         {
             get { return Left==0 && Top==0 && Width==1 && Height==1 && Angle==0 &&

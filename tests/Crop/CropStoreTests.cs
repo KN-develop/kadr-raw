@@ -42,10 +42,11 @@ namespace RawDesk
             Require(read.Left==crop.Left && read.Top==crop.Top && read.Width==crop.Width &&
                 read.Height==crop.Height && read.Angle==-45 && read.Turns==3 &&
                 read.FlipX && read.FlipY && read.Aspect==crop.Aspect,"round trip");
-            crop.Angle=45; crop.FlipX=false;
+            crop.Angle=45; crop.FlipX=false; crop.Aspect="";
             CropStore.Save(raw,crop);
             read=CropStore.Read(raw);
             Require(read.Angle==45 && !read.FlipX && read.FlipY,"atomic replace");
+            Require(read.Aspect=="","saved free aspect was locked on load");
             string valid=File.ReadAllText(path);
             foreach(var bad in new[] {
                 new Crop{Left=double.NaN}, new Crop{Height=double.PositiveInfinity},

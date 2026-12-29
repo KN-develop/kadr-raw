@@ -62,7 +62,8 @@ try {
   $flags = @('/nologo','/codepage:65001','/langversion:5','/optimize+','/platform:x64',"/lib:$framework\WPF",
     '/reference:System.Net.Http.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll',
     '/reference:PresentationCore.dll,WindowsBase.dll,PresentationFramework.dll,System.Xaml.dll,System.Web.Extensions.dll,System.Xml.Linq.dll,System.Windows.Forms.dll,System.Drawing.dll',
-    '/resource:src\Shell.xaml,Shell.xaml','/resource:LICENSE.txt,LICENSE.txt','/resource:src\Languages\en.json,Languages.en.json')
+    '/resource:src\Shell.xaml,Shell.xaml','/resource:LICENSE.txt,LICENSE.txt','/resource:src\Languages\en.json,Languages.en.json',
+    '/resource:src\Crop\Rotate.cur,Rotate.cur')
   if (Test-Path -LiteralPath 'src\Kadr.ico') { $flags += '/win32icon:src\Kadr.ico' }
   $code = @(Get-KadrSources 'src')
   & $csc @flags /target:winexe /win32manifest:src\app.manifest /main:RawDesk.Shell /out:build\KadrRAW.exe @code
@@ -86,7 +87,7 @@ try {
   }
   if ($Package) {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
-    $sources = @('build.ps1', '.gitignore', 'installer\KadrRAW.iss', 'src\Shell.xaml', 'src\app.manifest', 'src\Languages\en.json')
+    $sources = @('build.ps1', '.gitignore', 'installer\KadrRAW.iss', 'src\Shell.xaml', 'src\app.manifest', 'src\Languages\en.json', 'src\Crop\Rotate.cur')
     if (Test-Path -LiteralPath 'src\Kadr.ico') { $sources += 'src\Kadr.ico' }
     New-KadrPackage 'KadrRAW-Windows-x64.zip' $appFiles -Flat
     New-KadrPackage 'KadrRAW-Source.zip' ($docs + $sources + $code + $cases)

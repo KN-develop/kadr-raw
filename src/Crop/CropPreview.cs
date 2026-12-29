@@ -41,8 +41,13 @@ namespace RawDesk
                 image=cached.Image; histogram=cached.Histogram;
             }
             shownSource=source;
-            shownHistogram=histogram;
-            if(picture.Source!=image) { picture.Source=image; DrawHistogram(); }
+            // Applying an unchanged frame clears the histogram cache but keeps the same bitmap.
+            if(picture.Source!=image || shownHistogram!=histogram)
+            {
+                picture.Source=image;
+                shownHistogram=histogram;
+                if(!Cropping) DrawHistogram();
+            }
             return true;
         }
         async void PrepareCrop(BitmapSource source,Crop crop)
