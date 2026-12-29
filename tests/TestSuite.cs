@@ -164,6 +164,7 @@ namespace RawDesk
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
             WindowLayoutTests.Run();
             LanguageTests.Run();
+            UpdatePanelTests.Run();
             CameraConsentTests.Run();
             var shell=new Shell(new Workspace());
             var w=shell.Win;
@@ -281,6 +282,8 @@ namespace RawDesk
                 L.Use("ru");
                 if(args.Length==1 && args[0]=="--ui-only") { Ui();return 0; }
                 PortableTests.Run();
+                ReleaseTests.Run();
+                PortableUpdateTests.Run();
                 if(PreviewTests.Main()!=0 || ProfileTests.Main()!=0 || ModelTests.Main()!=0 ||
                     TransportTests.Main()!=0 || DevelopTests.Main()!=0) return 1;
             RawPreviewTests.Check();

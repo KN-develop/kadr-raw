@@ -1,4 +1,4 @@
-# Kadr RAW 0.8.1 · Windows x64
+# Kadr RAW 0.8.2 · Windows x64
 
 **Made by photographers, for photographers.**
 
@@ -24,14 +24,23 @@ Other FUJIFILM cameras may work, but compatibility is not guaranteed.
 
 ## Installation and launch
 
-If you are moving from a per-user installation to Program Files, [transfer your data before the first launch](#local-data).
-
-- **[Download the installer](https://github.com/KN-develop/kadr-raw/releases/latest/download/KadrRAW-Setup-x64.exe)**. Run `KadrRAW-Setup-x64.exe` and approve the request for administrator privileges. Setup installs the app for all users in `%ProgramFiles%\Kadr RAW` by default. You can choose another folder. Setup creates a Start menu shortcut and offers to add a desktop shortcut.
+- **[Download the installer](https://github.com/KN-develop/kadr-raw/releases/latest/download/KadrRAW-Setup-x64.exe)**. Run `KadrRAW-Setup-x64.exe`. On a new installation, Setup recommends installing for all users in `%ProgramFiles%\Kadr RAW`. This requires administrator privileges. You can also install for your account only without administrator privileges. Setup creates a Start menu shortcut and offers to add a desktop shortcut.
 - **[Download the portable ZIP](https://github.com/KN-develop/kadr-raw/releases/latest/download/KadrRAW-Windows-x64.zip)**. Extract `KadrRAW-Windows-x64.zip` to a writable folder such as `D:\app` and open **KadrRAW.exe**.
 
-Both versions use .NET Framework 4.8 or later and the built-in Windows Portable Devices driver. You can run the app and use the portable ZIP without administrator privileges. Both versions work offline.
+Both versions use .NET Framework 4.8 or later and the built-in Windows Portable Devices driver. You can run the app and work with photos offline without administrator privileges.
 
 On a fresh installation, **My recipes** is empty. To add a recipe, save your current settings or click **Import** and choose a file. The app never installs recipe collections or searches for X RAW Studio profiles automatically.
+
+## Updating Kadr RAW
+
+**If you use version 0.8.1 or earlier**, install the first update manually. Close Kadr RAW and download the [installer or ZIP](#installation-and-launch).
+
+- **Installed app.** Run the new installer. Setup detects the previous installation mode and keeps your app folder and data. Click **Update** for a newer version or **Reinstall** for the same version. This installer blocks downgrades. To change installation modes, [transfer your data manually](#local-data).
+- **Portable ZIP.** Extract the archive into the existing folder and replace `KadrRAW.exe`, `README.md`, `README.en.md` and `LICENSE.txt`. The `data` folder stays intact.
+
+**Starting with version 0.8.2**, press **F1** and click **Check for updates**. Kadr RAW queries GitHub for the latest stable release. It never checks in the background.
+
+If a newer version is available, Help shows the version number and a **Release notes** link. Finish cropping and any camera operations, then click **Update**. Only then does the app download the appropriate installer or ZIP and compare its SHA-256 checksum with the one from GitHub. To cancel the download, close Help. After verification, Kadr RAW closes, installs the update, and restarts. Windows may ask for administrator permission for an all-users installation.
 
 ## Interface language
 
@@ -92,7 +101,7 @@ After moving a file, the app tells you where it went. In the Windows Recycle Bin
 | C | Open Crop for the current RAF file |
 | X / Alt+A / O | In Crop, swap width and height, lock the aspect ratio, or cycle through grids |
 | Enter / Esc in Crop | Apply the crop / cancel changes |
-| F1 | Help |
+| F1 | Help and update checks |
 
 ## Settings for the current photo
 
@@ -182,11 +191,9 @@ For each request, the app sends the original RAF file to the camera, reads the p
 Press **F1** and look for **Data folder** to see the current path.
 
 - The **all-users installation** stores each user’s data in `%LOCALAPPDATA%\KadrRaw\data`.
-- The **portable ZIP** keeps `data` next to `KadrRAW.exe`. You can move this folder with the app.
+- The **per-user installation** and the **portable ZIP** keep `data` next to `KadrRAW.exe`.
 
-**Upgrading from an older version.** Close Kadr RAW. If you previously installed the app for your account only, copy the old `data` folder (usually `%USERPROFILE%\Kadr RAW\data`) into `%LOCALAPPDATA%\KadrRaw\` before you first launch the new version. Check that `workspace.json` is directly inside `%LOCALAPPDATA%\KadrRaw\data`. If the new folder already contains data, back it up separately first. The app does not merge profiles automatically.
-
-To update a per-user installation in place, run `KadrRAW-Setup-x64.exe /CURRENTUSER` and select the existing folder. In this mode, the app continues to store `data` next to `KadrRAW.exe`.
+**Changing installation modes.** Close Kadr RAW. Run `KadrRAW-Setup-x64.exe /ALLUSERS` (all users) or `KadrRAW-Setup-x64.exe /CURRENTUSER` (your account only) and install in a separate folder. Before first launch, copy the existing `data` folder to its new location. For example, when switching from a per-user installation to all users, copy `data` from the app folder into `%LOCALAPPDATA%\KadrRaw\`. Check that `workspace.json` is directly inside `%LOCALAPPDATA%\KadrRaw\data`. If the new folder already contains data, back it up separately first. The app does not merge profiles automatically.
 
 Files and folders appear in `data` as you use the app.
 
@@ -198,13 +205,13 @@ Files and folders appear in `data` as you use the app.
 - `backups` holds camera bank backups. The default folder for exporting recipes is `exports`.
 - `proof` holds temporary preview JPEGs. The app deletes its copy after reading it successfully. Finished JPEGs go alongside the RAF files or in the folder you choose.
 
-**Updates and backups.** Close the app and copy `data` to a safe place. When updating in the same installation mode, run the new installer and select the existing folder. For the portable ZIP, replace only `KadrRAW.exe`, `README.md`, `README.en.md`, and `LICENSE.txt`. Both methods preserve `data`. To share the app, distribute the installer or ZIP. Your working folder contains personal data.
+**Backups.** Close the app and copy `data` to a safe place. To share the app, distribute the installer or ZIP. Your working folder contains personal data.
 
 ## Uninstalling
 
 Close Kadr RAW. In Windows Settings, find **Kadr RAW** in the list of installed apps and click **Uninstall**. Uninstalling the all-users version preserves each user’s `data` folder.
 
-If you installed with `/CURRENTUSER`, you can select the data to remove. Both boxes are unchecked by default.
+If you installed for your account only, you can select the data to remove. Both boxes are unchecked by default.
 
 - **Delete application settings** removes `data\workspace.json` and `workspace.json.bak`, including the C1–C7 working banks on your PC.
 - **Delete saved recipes (presets)** removes `data\presets.json` and `presets.json.bak`. Selecting it warns you that deletion cannot be undone. Choose **No, keep recipes** or close the warning to uncheck the box. Even after **Yes, delete**, the files stay in place until you confirm the uninstall.

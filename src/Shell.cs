@@ -80,6 +80,7 @@ namespace RawDesk
         public static void Main(string[] args)
         {
             L.Use(L.SystemLanguage);
+            if(UpdateJob.HandleStartup(args)) return;
             bool created;
             using(var mutex=new Mutex(true,@"Local\KadrRawDesktop",out created))
             {
@@ -102,7 +103,7 @@ namespace RawDesk
                     {
                         shell.Error(ev.Exception.GetBaseException().Message); ev.Handled=true;
                     };
-                    shell.Win.ContentRendered+=delegate { shell.First(args); };
+                    shell.Win.ContentRendered+=delegate { shell.First(args.Length==2 && args[0]=="--after-update" ? new string[0] : args); };
                     app.Run(shell.Win);
                 }
                 catch(Exception e)
@@ -146,7 +147,7 @@ namespace RawDesk
                 CancelQueuedProof();
                 if(busy) { stop=true; e.Cancel=true; Note(L.T("Дождитесь завершения текущей операции USB.")); return; }
                 RememberWindowLayout();
-                if (!Flush() && !Confirm(L.T("Закрыть без сохранения последних изменений?"))) e.Cancel=true;
+                if (!Flush() && (pendingUpdate!=null || !Confirm(L.T("Закрыть без сохранения последних изменений?")))) e.Cancel=true;
             };
             Win.PreviewKeyDown+=OnKey;
             Win.PreviewKeyUp+=delegate(object s,KeyEventArgs e)

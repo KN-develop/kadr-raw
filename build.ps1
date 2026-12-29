@@ -60,6 +60,7 @@ try {
   $build = Join-Path $PSScriptRoot 'build'
   New-Item -ItemType Directory -Force -Path $build | Out-Null
   $flags = @('/nologo','/codepage:65001','/langversion:5','/optimize+','/platform:x64',"/lib:$framework\WPF",
+    '/reference:System.Net.Http.dll,System.IO.Compression.dll,System.IO.Compression.FileSystem.dll',
     '/reference:PresentationCore.dll,WindowsBase.dll,PresentationFramework.dll,System.Xaml.dll,System.Web.Extensions.dll,System.Xml.Linq.dll,System.Windows.Forms.dll,System.Drawing.dll',
     '/resource:src\Shell.xaml,Shell.xaml','/resource:LICENSE.txt,LICENSE.txt','/resource:src\Languages\en.json,Languages.en.json')
   if (Test-Path -LiteralPath 'src\Kadr.ico') { $flags += '/win32icon:src\Kadr.ico' }

@@ -10,14 +10,19 @@ VersionInfoVersion={#AppVersionFull}
 VersionInfoProductName=Kadr RAW
 VersionInfoDescription=Kadr RAW Setup
 DefaultDirName={autopf}\Kadr RAW
-DisableDirPage=no
+UsePreviousAppDir=yes
+UsePreviousTasks=yes
+DisableDirPage=auto
+AlwaysShowDirOnReadyPage=yes
 AppendDefaultDirName=no
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
-PrivilegesRequiredOverridesAllowed=commandline
+PrivilegesRequiredOverridesAllowed=dialog
+UsePreviousPrivileges=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 AppMutex=Local\KadrRawDesktop
+SetupMutex=Global\KadrRawSetup
 CloseApplications=no
 RestartApplications=no
 WizardStyle=modern
@@ -41,6 +46,18 @@ ru.Framework=Для запуска Kadr RAW требуется .NET Framework 4.
 en.Framework=Kadr RAW requires .NET Framework 4.8 or later.
 ru.OtherFiles=В этой папке есть одноимённые файлы. Выберите отдельную папку для Kadr RAW.
 en.OtherFiles=This folder contains files with conflicting names. Choose a separate folder for Kadr RAW.
+ru.Update=Обновить
+en.Update=Update
+ru.UpdateInfo=Kadr RAW будет обновлён с версии %1 до %2. Настройки, рецепты и метки сохранятся.
+en.UpdateInfo=Kadr RAW will be updated from %1 to %2. Settings, recipes and labels will be preserved.
+ru.Repair=Переустановить
+en.Repair=Reinstall
+ru.RepairInfo=Версия %1 уже установлена. Вы можете переустановить программу, сохранив свои данные.
+en.RepairInfo=Version %1 is already installed. You can reinstall the app and keep your data.
+ru.NewerVersion=Установлена более новая версия Kadr RAW (%1). Обновление до %2 отменено.
+en.NewerVersion=A newer version of Kadr RAW (%1) is installed. The update to %2 was cancelled.
+ru.UpdateFolder=Для обновления Kadr RAW используйте папку прежней установки %1.
+en.UpdateFolder=To update Kadr RAW, use its existing installation folder %1.
 ru.RemoveTitle=Удаление Kadr RAW
 en.RemoveTitle=Uninstall Kadr RAW
 ru.RemovePrompt=Какие данные удалить вместе с программой?
@@ -88,12 +105,51 @@ Filename: "{app}\KadrRAW.exe"; Description: "{cm:LaunchProgram,Kadr RAW}"; Worki
 [Code]
 var
   DeleteSettings, DeletePresets, PresetsConfirmed: Boolean;
+  PreviousFolder, PreviousVersion: String;
+  VersionOrder: Integer;
+
+function ReadInstallation: Boolean;
+var
+  Old, New: Int64;
+  Exe: String;
+begin
+  Result := False;
+  PreviousFolder := '';
+  if not RegQueryStringValue(HKA, 'Software\Microsoft\Windows\CurrentVersion\Uninstall\KadrRAW_is1',
+    'InstallLocation', PreviousFolder) or (PreviousFolder = '') then Exit;
+  PreviousFolder := RemoveBackslashUnlessRoot(PreviousFolder);
+  Exe := AddBackslash(PreviousFolder) + 'KadrRAW.exe';
+  if not GetPackedVersion(Exe, Old) or not StrToVersion('{#AppVersionFull}', New) then Exit;
+  PreviousVersion := ChangeFileExt(VersionToStr(Old), '');
+  VersionOrder := ComparePackedVersion(Old, New);
+  Result := True;
+end;
 
 function InitializeSetup: Boolean;
 begin
   Result := IsDotNetInstalled(net48, 0);
-  if not Result then
+  if not Result then begin
     SuppressibleMsgBox(CustomMessage('Framework'), mbCriticalError, MB_OK, IDOK);
+    Exit;
+  end;
+  if ReadInstallation and (VersionOrder > 0) then begin
+    SuppressibleMsgBox(FmtMessage(CustomMessage('NewerVersion'), [PreviousVersion, '{#AppVersionShort}']),
+      mbError, MB_OK, IDOK);
+    Result := False;
+  end;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if (CurPageID <> wpReady) or (PreviousVersion = '') then Exit;
+  if VersionOrder < 0 then begin
+    WizardForm.ReadyLabel.Caption :=
+      FmtMessage(CustomMessage('UpdateInfo'), [PreviousVersion, '{#AppVersionShort}']);
+    WizardForm.NextButton.Caption := CustomMessage('Update');
+  end else begin
+    WizardForm.ReadyLabel.Caption := FmtMessage(CustomMessage('RepairInfo'), [PreviousVersion]);
+    WizardForm.NextButton.Caption := CustomMessage('Repair');
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -102,11 +158,15 @@ var
 begin
   Result := '';
   Folder := AddBackslash(WizardDirValue);
-  { Keep all-users installs separate from portable and per-user copies. }
-  if FileExists(Folder + 'KadrRAW.exe') then begin
-    if IsAdminInstallMode <> FileExists(Folder + 'KadrRAW.installed.ini') then
+  { Only upgrade the registered copy in this installation mode, never a ZIP. }
+  if PreviousFolder <> '' then begin
+    if CompareText(Folder, AddBackslash(PreviousFolder)) <> 0 then
+      Result := FmtMessage(CustomMessage('UpdateFolder'), [PreviousFolder])
+    else if FileExists(Folder + 'KadrRAW.exe') and
+      ((PreviousVersion = '') or (IsAdminInstallMode <> FileExists(Folder + 'KadrRAW.installed.ini'))) then
       Result := CustomMessage('OtherFiles');
-  end else if FileExists(Folder + 'README.md') or FileExists(Folder + 'README.en.md') or
+  end else if FileExists(Folder + 'KadrRAW.exe') or
+    FileExists(Folder + 'README.md') or FileExists(Folder + 'README.en.md') or
     FileExists(Folder + 'LICENSE.txt') or FileExists(Folder + 'KadrRAW.installed.ini') then
     Result := CustomMessage('OtherFiles');
 end;

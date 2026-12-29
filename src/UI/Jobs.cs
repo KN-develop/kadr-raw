@@ -210,14 +210,19 @@ namespace RawDesk
             license.Name="ShowLicense";
             license.VerticalAlignment=VerticalAlignment.Center;
             Dock(about,license,System.Windows.Controls.Dock.Right);
+            var updates=UpdatePanel(w,about,Updates.IsInstalled(),Updates.CheckAsync,InstallUpdateAsync,
+                url=>System.Diagnostics.Process.Start(url));
             var product=new StackPanel{Margin=new Thickness(0,0,10,0)};
             product.Children.Add(Text("Kadr RAW   ·   "+AppInfo.Version,17,Gold));
-            product.Children.Add(Text(L.T("Сделано фотографами для фотографов."),13));
+            var tagline=Text(L.T("Сделано фотографами для фотографов."),13);
+            tagline.TextWrapping=TextWrapping.Wrap;
+            product.Children.Add(tagline);
             var copyright=Text(AppInfo.Copyright,13,Muted);
             copyright.TextWrapping=TextWrapping.Wrap;
             product.Children.Add(copyright);
             about.Children.Add(product);
             p.Children.Add(about);
+            p.Children.Add(updates);
             p.Children.Add(SeparatorLine());
             var contact=Text(L.T("Предложения и сообщения об ошибках")+"   ",13);
             var email=new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(AppInfo.Email)) { Foreground=Gold };
@@ -269,7 +274,7 @@ namespace RawDesk
             p.Children.Add(SeparatorLine());
             var note=Text(L.T("Для проявки закройте X RAW Studio. На камере выберите USB RAW CONV./BACKUP RESTORE, подключите камеру и нажмите «Проверить USB». Используйте RAF этой камеры. Для записи съёмочного банка нажмите «Записать в камеру…» и подтвердите имя и номер."),13,Muted);
             note.TextWrapping=TextWrapping.Wrap; p.Children.Add(note);
-            w.ShowDialog();
+            if(w.ShowDialog()==true) FinishUpdate();
         }
         void ShowLicense(Window owner)
         {
