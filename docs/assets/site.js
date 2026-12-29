@@ -16,6 +16,7 @@ function setMode(mode) {
     const active = mode === button.dataset.mode;
     button.setAttribute('aria-pressed', String(active));
     const panel = document.getElementById(button.dataset.mode);
+    document.getElementById(button.dataset.mode + '-title').hidden = !active;
     panel.hidden = !active;
     if (active) document.getElementById('zoom').href = panel.querySelector('a').href;
   }
@@ -24,15 +25,14 @@ function setMode(mode) {
 for (const button of modes) {
   button.addEventListener('click', () => {
     const url = new URL(location.href);
-    if (button.dataset.mode === 'cull') url.searchParams.set('mode', 'cull');
-    else url.searchParams.delete('mode');
+    url.searchParams.set('mode', button.dataset.mode);
     url.hash = 'features';
     history.replaceState(null, '', url);
     setMode(button.dataset.mode);
   });
 }
 window.addEventListener('hashchange', updateLinks);
-setMode(new URL(location.href).searchParams.get('mode') === 'cull' ? 'cull' : 'develop');
+setMode(new URL(location.href).searchParams.get('mode') === 'develop' ? 'develop' : 'cull');
 document.documentElement.classList.add('interactive');
 
 const menu = document.getElementById('menu');

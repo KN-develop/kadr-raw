@@ -69,27 +69,34 @@
     <section class="demo" id="features">
       <div class="wrap">
         <div class="section-top">
-          <h2>{{flow}}</h2>
+          <div id="cull-title">
+            <h2>{{cullTitle}}</h2>
+            <small class="formats">raf, jpeg</small>
+          </div>
+          <div id="develop-title" hidden>
+            <h2>{{developTitle}}</h2>
+            <small class="formats">raf → jpeg</small>
+          </div>
           <div class="modes" role="group" aria-label="{{modes}}">
-            <button type="button" data-mode="develop" aria-pressed="true">{{develop}}</button>
-            <button type="button" data-mode="cull" aria-pressed="false">{{cull}}</button>
+            <button type="button" data-mode="cull" aria-pressed="true">{{cull}}</button>
+            <button type="button" data-mode="develop" aria-pressed="false">{{develop}}</button>
           </div>
         </div>
         <div aria-live="polite">
-          <figure id="develop">
-            <p>{{developNote}}</p>
-            <a class="screen" href="{{base}}assets/develop-{{lang}}.png" target="_blank" rel="noopener">
-              <img src="{{base}}assets/develop-{{lang}}.png" width="1440" height="900" alt="Kadr RAW · {{develop}}">
-            </a>
-          </figure>
           <figure id="cull">
             <p>{{cullNote}}</p>
             <a class="screen" href="{{base}}assets/cull-{{lang}}.png" target="_blank" rel="noopener">
-              <img src="{{base}}assets/cull-{{lang}}.png" width="1440" height="900" loading="lazy" alt="Kadr RAW · {{cull}}">
+              <img src="{{base}}assets/cull-{{lang}}.png" width="1440" height="900" alt="Kadr RAW · {{cull}}">
+            </a>
+          </figure>
+          <figure id="develop">
+            <p>{{developNote}}</p>
+            <a class="screen" href="{{base}}assets/develop-{{lang}}.png" target="_blank" rel="noopener">
+              <img src="{{base}}assets/develop-{{lang}}.png" width="1440" height="900" loading="lazy" alt="Kadr RAW · {{develop}}">
             </a>
           </figure>
         </div>
-        <div class="caption"><span>{{actual}}</span><a id="zoom" href="{{base}}assets/develop-{{lang}}.png" target="_blank" rel="noopener">{{expand}} ↗</a></div>
+        <div class="caption"><span>{{actual}}</span><a id="zoom" href="{{base}}assets/cull-{{lang}}.png" target="_blank" rel="noopener">{{expand}} ↗</a></div>
         <div class="benefits">
           <div><h3>{{recipes}}</h3><p>{{recipesBody}}</p></div>
           <div><h3>{{banks}}</h3><p>{{banksBody}}</p></div>
