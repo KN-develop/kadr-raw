@@ -216,6 +216,7 @@ namespace RawDesk
         }
 
         List<Frame> frames=new List<Frame>(), visible=new List<Frame>();
+        Frame[] hiddenRaws;
         Dictionary<string,int> marks=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         int index=-1, folderRequest;
         bool edit,binding;
@@ -228,7 +229,7 @@ namespace RawDesk
         {
             if(Directory.Exists(path)) OpenFolder(path,null);
             else if(File.Exists(path) && Frame.Supports(path)) OpenFolder(Path.GetDirectoryName(Path.GetFullPath(path)),Path.GetFileName(path));
-            else Note(L.T("Откройте папку, RAF или JPEG."));
+            else Note(L.F("Откройте папку или файл {0} или JPEG.",Frame.RawFormats));
         }
         void Choose()
         {
@@ -238,6 +239,7 @@ namespace RawDesk
         internal async void OpenFolder(string folder, string target)
         {
             if (!Flush()) { SyncFolderTree(); return; }
+            if(edit && target!=null && Frame.CullOnly(target)) Mode(false);
             treeRequest++;
             int request=++folderRequest;
             T("PathTitle").Text=L.T("Чтение папки…");
@@ -253,14 +255,10 @@ namespace RawDesk
                     new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
                 if (loaded.Values.Any(x=>x<0 || x>5)) throw new InvalidDataException(L.T("Файл меток повреждён."));
                 marks=loaded;
-                State.Folder=dir; frames=list; originByJpeg.Clear();
-                Array.Clear(rafTotals,0,rafTotals.Length);
-                Array.Clear(jpegTotals,0,jpegTotals.Length);
-                foreach(var f in frames)
-                {
-                    marks.TryGetValue(f.Name,out f.Label);
-                    Totals(f)[f.Label]++;
-                }
+                State.Folder=dir; frames=list; hiddenRaws=null; originByJpeg.Clear();
+                foreach(var f in frames) marks.TryGetValue(f.Name,out f.Label);
+                if(edit) SwitchRollMode();
+                CountLabels();
                 T("PathTitle").Text=dir; T("PathTitle").ToolTip=dir;
                 Win.Title=(new DirectoryInfo(dir)).Name+"   ·   Kadr RAW";
                 history.Clear();
@@ -276,6 +274,17 @@ namespace RawDesk
                 SyncFolderTree();
                 Error(L.T("Не удалось открыть папку.\n")+e.Message);
             }
+        }
+        // Keep the same frames, labels and undo history. Rebuild pairs only when
+        // the set of possible RAW companions changes (e.g. A.NEF and A.RAF).
+        bool SwitchRollMode()
+        {
+            if(edit) hiddenRaws=frames.Where(f=>f.IsCullOnly).ToArray();
+            if(hiddenRaws==null || hiddenRaws.Length==0) return false;
+            var files=edit?frames.Where(InMode):frames.Concat(hiddenRaws);
+            frames=Frame.Ordered(files,originByJpeg).ToList();
+            if(!edit) hiddenRaws=null;
+            return true;
         }
         static Ellipse Circle(int label)
         {
@@ -317,8 +326,11 @@ namespace RawDesk
         }
         void ChangeLabel(Frame frame,int label)
         {
-            var totals=Totals(frame);
-            totals[frame.Label]--; totals[label]++;
+            if(InMode(frame))
+            {
+                var totals=Totals(frame);
+                totals[frame.Label]--; totals[label]++;
+            }
             frame.Mark(label);
             if(label==0) marks.Remove(frame.Name); else marks[frame.Name]=label;
             Dirty(true);
@@ -371,8 +383,8 @@ namespace RawDesk
             refreshBanks.IsEnabled=!busy;
             saveCamera.IsEnabled=UsingBank && !busy && State.Camera!=null && synced;
             B("Connect").IsEnabled=!busy;
-            if(!busy) T("Status").Text=edit?"JPEG Fine   ·   L 3:2   ·   sRGB     /     "+(current!=null && !current.IsRaw?L.T("Для проявки выберите RAF"):L.T("Камера FUJIFILM по USB")):
-                L.T("Отбор без камеры")+(frames.Count>0?"    ·    "+L.F("С меткой  {0} из {1}",frames.Count-rafTotals[0]-jpegTotals[0],frames.Count):"");
+            if(!busy) T("Status").Text=edit?"JPEG Fine   ·   L 3:2   ·   sRGB     /     "+(current!=null && !current.IsRaf?L.T("Для проявки выберите RAF"):L.T("Камера FUJIFILM по USB")):
+                L.T("Отбор без камеры")+(frames.Count>0?"    ·    "+L.F("С меткой  {0} из {1}",frames.Count-rawTotals[0]-jpegTotals[0],frames.Count):"");
             if(!busy && strip.SelectedItems.Count>1)
                 T("Status").Text=edit?L.T("Коррекция применяется только к выделенным RAF"):L.T("Метки и удаление применяются ко всем выделенным файлам");
         }
@@ -380,7 +392,18 @@ namespace RawDesk
         void Mode(bool convert,bool restoring=false)
         {
             CloseCrop();
+            bool changed=edit!=convert;
             edit=convert;
+            SetRawFilterTitle();
+            bool emptyRoll=frames.Count==0;
+            if(changed && SwitchRollMode())
+            {
+                CountLabels();
+                var keep=SelectedFrames();
+                if(!edit && keep.Length==0) keep=frames.Where(f=>f.IsCullOnly && f.Name==State.LastFile).ToArray();
+                Rebind(emptyRoll?0:-1,keep);
+            }
+            else if(current==null) ShowEmptyViewer();
             if(edit) Sync();
             Show("SelectPane",!edit); Show("DeletePanel",!edit); Show("EditPane",edit); Show("ExportPanel",edit);
             UpdatePanels();

@@ -34,6 +34,66 @@ namespace RawDesk
             var actual=list.Items.Cast<Frame>().Select(f=>f.Name).ToArray();
             Check(actual.SequenceEqual(names),"Expected "+string.Join(",",names)+" but saw "+string.Join(",",actual));
         }
+        static void MixedRoll(Shell shell,ListBox list,string root)
+        {
+            string roll=Directory.CreateDirectory(Path.Combine(root,"mixed")).FullName;
+            string[] names={"A.Cr2","B.NEF","B.JPG","C.raw","D.RAF","D1.CR3","D2.DnG","E.ArW","F.sr2","G.SRF"};
+            var jpeg=PreviewTests.Jpeg(1);
+            foreach(var name in names)
+                File.WriteAllBytes(Path.Combine(roll,name),name=="B.JPG"?jpeg:
+                    name=="D.RAF"?PreviewTests.Raf(jpeg):RawPreviewTests.Sample(Path.GetExtension(name)));
+            shell.OpenFolder(roll,"b.nef");
+            TestSuite.Wait(()=>shell.State.LastFile=="B.NEF" && shell.Q<Image>("Picture").Source!=null &&
+                list.Items.Cast<Frame>().Take(4).All(f=>f.Small!=null),"Mixed roll and thumbnails");
+            Visible(list,names);
+            Check(list.SelectedIndex==1 && shell.Q<TextBlock>("SourceText").Text=="Превью NEF","Target NEF preview");
+            Card(list,1,"B.JPG",right:true); Card(list,2,"B.NEF",left:true);
+            var rawButton=(DockPanel)shell.Q<Button>("FilterRaf").Content;
+            Check(rawButton.Children.OfType<TextBlock>().Last().Text=="RAW" && Count(shell,"FilterRaf")=="9" &&
+                Count(shell,"FilterJpeg")=="1","Mixed RAW filter title and counts");
+            shell.Mark(4);
+            Press(shell,"FilterRaf"); Visible(list,"A.Cr2","B.NEF","C.raw","D.RAF","D1.CR3","D2.DnG","E.ArW","F.sr2","G.SRF");
+            Press(shell,"FilterLabel4"); Visible(list,"B.NEF");
+            Press(shell,"FilterAll");
+            Press(shell,"Convert"); Visible(list,"B.JPG","D.RAF");
+            Check(Count(shell,"FilterRaf")=="1" && Count(shell,"FilterLabel4")=="0","Hidden RAW in conversion counts");
+            list.SelectedIndex=0;
+            Check(!shell.Q<Button>("ReturnRaw").IsVisible && !shell.Q<Button>("Export").IsEnabled,
+                "NEF companion offered RAF actions");
+            Press(shell,"Cull"); Visible(list,names);
+            Press(shell,"FilterLabel4"); Visible(list,"B.NEF");
+            shell.OpenFolder(roll,"C.raw");
+            TestSuite.Wait(()=>shell.State.LastFile=="C.raw" && shell.Q<Image>("Picture").Source!=null,"Reopen targeting RAW");
+            Check(((Frame)list.Items[1]).Label==4 && ((Frame)list.Items[2]).Label==0,"Independent NEF label after reopen");
+            for(int i=5;i<names.Length;i++)
+            {
+                list.SelectedIndex=i;
+                TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"RAW preview "+names[i]);
+                string kind=Path.GetExtension(names[i]).Substring(1).ToUpperInvariant();
+                Check(shell.Q<TextBlock>("SourceText").Text=="Превью "+kind,"RAW preview title "+kind);
+            }
+            shell.Mark(3);
+            Press(shell,"Convert");
+            shell.Undo();
+            Check(Count(shell,"FilterLabel0")=="2" && Count(shell,"FilterLabel3")=="0","Undo counted a hidden SRF");
+            Press(shell,"Cull");
+            Check(((Frame)list.Items[names.Length-1]).Label==0 && Count(shell,"FilterLabel0")=="9","Undo lost across modes");
+
+            var sony=Directory.CreateDirectory(Path.Combine(root,"sony")).FullName;
+            File.WriteAllBytes(Path.Combine(sony,"Photo.ARW"),RawPreviewTests.Sample(".arw"));
+            Press(shell,"Convert");
+            shell.OpenFolder(sony,null);
+            TestSuite.Wait(()=>shell.State.Folder==sony && list.Items.Count==0,"Sony folder in Develop");
+            Check(!shell.Q<Button>("Batch").IsEnabled && shell.Q<TextBlock>("Hint").Text.Contains("F2"),
+                "Only culling files in Develop");
+            Press(shell,"Cull");
+            TestSuite.Wait(()=>shell.State.LastFile=="Photo.ARW" && shell.Q<Image>("Picture").Source!=null,"Sony folder in Cull");
+            Press(shell,"Convert");
+            shell.OpenFolder(roll,"E.ArW");
+            TestSuite.Wait(()=>shell.State.LastFile=="E.ArW" && shell.Q<Image>("Picture").Source!=null,"Open ARW from Develop");
+            Check(shell.Q<Button>("DeletePhoto").IsEnabled && !shell.Q<Button>("Export").IsEnabled,
+                "Direct ARW target did not switch to Cull");
+        }
         internal static void Run()
         {
             string prior=Store.Root;
@@ -93,7 +153,8 @@ namespace RawDesk
                 shell.Mark(3); Visible(list);
                 Check(Count(shell,"FilterLabel0")=="0" && Count(shell,"FilterJpeg")=="1","Counts after relabelling");
                 Press(shell,"Start"); Visible(list,names);
-                Console.WriteLine("Filters OK: multiple labels, RAF/JPEG, selection, modes, return to RAF, undo and reset.");
+                MixedRoll(shell,list,root);
+                Console.WriteLine("Filters OK: multiple labels, mixed RAW/JPEG, selection, modes, return to RAF, undo and reset.");
             }
             finally
             {

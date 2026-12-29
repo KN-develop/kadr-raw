@@ -16,6 +16,14 @@ presets.json*
 *.fp1
 *.kadr.xmp
 *.raf
+*.nef
+*.cr2
+*.cr3
+*.dng
+*.raw
+*.arw
+*.sr2
+*.srf
 *.tmp
 
 # Editor settings

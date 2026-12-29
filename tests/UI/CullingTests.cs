@@ -76,8 +76,8 @@ namespace RawDesk
         {
             var roll=Directory.CreateDirectory(Path.Combine(root,"batch")).FullName;
             var moved=Directory.CreateDirectory(Path.Combine(root,"moved")).FullName;
-            var names=new[]{"01.RAF","01.JPG","02.RAF","03.JPG","04.JPG","05.RAF","06.JPG","07.JPG"};
-            foreach(var n in names) File.WriteAllBytes(Path.Combine(roll,n),n.EndsWith(".RAF")?PreviewTests.Raf(jpg):jpg);
+            var names=new[]{"01.ArW","01.JPG","02.NEF","03.JPG","04.JPG","05.CR2","06.JPG","07.JPG"};
+            foreach(var n in names) File.WriteAllBytes(Path.Combine(roll,n),n.EndsWith(".JPG")?jpg:RawPreviewTests.Sample(Path.GetExtension(n)));
             var requests=new List<string>();
             bool failOne=false;
             var shell=new Shell(new Workspace(),null,delegate(string path,IntPtr owner)

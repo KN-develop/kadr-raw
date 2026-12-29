@@ -13,7 +13,15 @@ namespace RawDesk
 {
     internal sealed class Frame : INotifyPropertyChanged
     {
-        public string FilePath;
+        static readonly string[] OtherRawTypes = { "NEF", "CR2", "CR3", "ARW", "SR2", "SRF", "DNG", "RAW" };
+        public static readonly string CullFormats = string.Join(", ",OtherRawTypes);
+        public static readonly string RawFormats = "RAF, " + CullFormats;
+        string filePath;
+        public string FilePath
+        {
+            get { return filePath; }
+            set { filePath=value; Kind=FileKind(value); }
+        }
         public string Name { get { return Path.GetFileName(FilePath); } }
         public string Stem { get { return Path.GetFileNameWithoutExtension(FilePath); } }
         public string CompactStem
@@ -25,8 +33,11 @@ namespace RawDesk
                 return number.Success?number.Value:stem;
             }
         }
-        public string Kind { get { return Path.GetExtension(FilePath).Substring(1).ToUpperInvariant(); } }
-        public bool IsRaw { get { return Path.GetExtension(FilePath).Equals(".raf",StringComparison.OrdinalIgnoreCase); } }
+        public string Kind { get; private set; }
+        public bool IsRaf { get { return Kind=="RAF"; } }
+        public bool IsCullOnly { get { return Array.IndexOf(OtherRawTypes,Kind)>=0; } }
+        public bool IsRaw { get { return IsRaf || IsCullOnly; } }
+        public string PreviewTitle { get { return IsRaw ? L.F("Превью {0}",Kind) : "JPEG"; } }
         public int Label;
         public bool IsCurrent { get; private set; }
         public void SetCurrent(bool value)
@@ -54,10 +65,16 @@ namespace RawDesk
             }
         }
         internal void Notify() { Changed("Thumb"); }
+        static string FileKind(string path)
+        {
+            string ext=Path.GetExtension(path);
+            return ext.Length==0?"":ext.Substring(1).ToUpperInvariant();
+        }
+        public static bool CullOnly(string path) { return Array.IndexOf(OtherRawTypes,FileKind(path))>=0; }
         public static bool Supports(string path)
         {
-            string ext=Path.GetExtension(path).ToUpperInvariant();
-            return ext==".RAF" || ext==".JPG" || ext==".JPEG";
+            string kind=FileKind(path);
+            return kind=="RAF" || kind=="JPG" || kind=="JPEG" || Array.IndexOf(OtherRawTypes,kind)>=0;
         }
         public Frame PairRaw { get; private set; }
         string pairedNames;
@@ -66,7 +83,7 @@ namespace RawDesk
             get
             {
                 if(PairRaw==null) return null;
-                return IsRaw ? L.T("Связанные JPEG\n")+pairedNames : L.T("Исходный RAF  ·  ")+PairRaw.Name;
+                return IsRaw ? L.T("Связанные JPEG\n")+pairedNames : L.F("Исходный {0}  ·  {1}",PairRaw.Kind,PairRaw.Name);
             }
         }
         public string CardHint
@@ -75,7 +92,7 @@ namespace RawDesk
         }
         public bool LinkLeft { get; private set; }
         public bool LinkRight { get; private set; }
-        // Keep the badge for a hidden companion, but only draw a line from a visible RAF.
+        // Keep the badge for a hidden companion, but only draw a line from a visible RAW.
         public static void LinkVisible(List<Frame> visible)
         {
             Frame previous=null;
@@ -112,13 +129,13 @@ namespace RawDesk
                 string stem=CopySuffix.Replace(key,"");
                 if(stem!=key) IndexRaw(numbered,stem,file);
             }
+            var sources=origins!=null && origins.Count>0 ? new HashSet<Frame>(sorted.Where(f=>f.IsRaw)) : null;
             foreach(var jpeg in sorted.Where(f=>!f.IsRaw))
             {
                 Frame raw,source;
                 string key=Path.ChangeExtension(jpeg.FilePath,null);
-                if(origins!=null && origins.TryGetValue(jpeg,out source) &&
-                    comparer.Equals(Path.GetDirectoryName(source.FilePath),Path.GetDirectoryName(jpeg.FilePath)) &&
-                    exact.TryGetValue(Path.ChangeExtension(source.FilePath,null),out raw) && raw==source)
+                if(sources!=null && origins.TryGetValue(jpeg,out source) && sources.Contains(source) &&
+                    comparer.Equals(Path.GetDirectoryName(source.FilePath),Path.GetDirectoryName(jpeg.FilePath)))
                     jpeg.PairRaw=source;
                 else
                 {
@@ -241,10 +258,9 @@ namespace RawDesk
         public static DisplayFrame Load(Frame f)
         {
             var content=new DisplayFrame();
-            try { content.Image=Preview.Decode(f.FilePath,2560); }
+            try { content.Image=Preview.Decode(f.FilePath,2560,content.Info); }
             catch(Exception e) { content.Error=e.Message; }
-            try { content.Info=Preview.Metadata(f.FilePath); } catch { }
-            if(f.IsRaw)
+            if(f.IsRaf)
             {
                 try { content.Crop=CropStore.Read(f.FilePath); }
                 catch(Exception e) { content.CropError=e.Message; }
@@ -255,7 +271,7 @@ namespace RawDesk
     }
 
     // One foreground request and nearest neighbours. Dropping superseded work
-    // keeps holding an arrow key from building an unbounded RAF decode queue.
+    // keeps holding an arrow key from building an unbounded decode queue.
     internal sealed class ImageCache
     {
         readonly Dispatcher ui;

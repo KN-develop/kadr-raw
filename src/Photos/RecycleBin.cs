@@ -15,7 +15,7 @@ namespace RawDesk
         public static bool Move(string path, IntPtr owner)
         {
             if(!File.Exists(path) || !Frame.Supports(path))
-                throw new IOException(L.T("Выберите существующий файл RAF или JPEG."));
+                throw new IOException(L.F("Выберите существующий файл {0} или JPEG.",Frame.RawFormats));
             path=Path.GetFullPath(path);
             if(path.IndexOf(':',2)>=0 || (File.GetAttributes(path)&FileAttributes.ReparsePoint)!=0)
                 throw new IOException(L.T("Выберите обычный файл фотографии без ссылки или дополнительного потока."));

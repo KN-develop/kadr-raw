@@ -64,7 +64,7 @@ namespace RawDesk
         void QueueProof()
         {
             proofDelay.Stop();
-            if(State.AutoProof && edit && current!=null && current.IsRaw) proofDelay.Start();
+            if(State.AutoProof && edit && current!=null && current.IsRaf) proofDelay.Start();
             UpdateProofBadge();
         }
         void CancelQueuedProof()
@@ -83,7 +83,7 @@ namespace RawDesk
             bool pending=proofDelay.IsEnabled || (runningProof!=null && !runningProof.Discard);
             Show("ResetProof",proof!=null || pending);
             if(current==null) return;
-            string source=current.IsRaw?L.T("Превью RAF"):"JPEG";
+            string source=current.PreviewTitle;
             if(proof!=null && shownSource==proof)
                 source=pending?L.T("Предпросмотр   ·   Обновление…"):
                     proofRevision==revision?L.T("Предпросмотр   ·   Пробел для сравнения"):L.T("Предпросмотр   ·   Настройки изменены");
@@ -94,7 +94,7 @@ namespace RawDesk
         }
         async void RequestProof(bool automatic)
         {
-            if(busy || current==null || !edit || !current.IsRaw) return;
+            if(busy || current==null || !edit || !current.IsRaf) return;
             proofDelay.Stop();
             var frame=current;
             var recipe=DevelopmentSettings();

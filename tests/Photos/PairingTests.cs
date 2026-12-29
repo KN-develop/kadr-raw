@@ -41,6 +41,14 @@ namespace RawDesk
             roll=Frame.Ordered(new[]{original,numbered,File("DSCF001_2.raf")}).ToArray();
             Check(roll.All(f=>f.PairRaw==null && f.PairHint==null),"Ambiguous RAF or stale relationship");
 
+            var sony=File("DSCF001.ArW");
+            roll=Frame.Ordered(new[]{sony,raw,original,copy},origins).ToArray();
+            Check(original.PairRaw==null && copy.PairRaw==raw && sony.PairRaw==null,
+                "Only a known export can resolve two RAW formats with the same name");
+            roll=Frame.Ordered(new[]{sony,original}).ToArray();
+            Check(sony.IsRaw && !sony.IsRaf && original.PairRaw==sony && original.PairHint.Contains("ARW"),
+                "Sony RAW pairing or tooltip");
+
             roll=Frame.Ordered(new[]{File("IMG_0001.raf"),File("IMG_0002.jpg"),File("IMG.JPG"),
                 File("A_1.raf"),File("A_2.jpg"),File(@"one\B.RAF"),File(@"two\b.jpg")}).ToArray();
             Check(roll.All(f=>f.PairRaw==null),"Different frames or folders");

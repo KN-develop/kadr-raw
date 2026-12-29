@@ -55,7 +55,11 @@ namespace RawDesk
 
         readonly System.Collections.Generic.Dictionary<Frame,Frame> originByJpeg =
             new System.Collections.Generic.Dictionary<Frame,Frame>();
-        static Frame SourceFor(Frame frame) { return frame==null || frame.IsRaw ? null : frame.PairRaw; }
+        static Frame SourceFor(Frame frame)
+        {
+            var source=frame==null || frame.IsRaw ? null : frame.PairRaw;
+            return source!=null && source.IsRaf ? source : null;
+        }
         void ReturnRaw()
         {
             var raw=SourceFor(current);
@@ -102,7 +106,7 @@ namespace RawDesk
             var label=Text(UsingBank?EditTarget+"   ·   "+recipe.DisplayName:frameOriginal==null?recipe.DisplayName:
                 frameEdited?L.T("Настройки каждого RAF с текущими правками"):L.T("Настройки каждого RAF"),14,Gold);
             label.Margin=new Thickness(0,8,0,10); p.Children.Add(label);
-            int outside=count-strip.SelectedItems.Cast<Frame>().Count(f=>f.IsRaw);
+            int outside=count-strip.SelectedItems.Cast<Frame>().Count(f=>f.IsRaf);
             if(byFilter && outside>0)
             {
                 var warning=Text(L.F("В том числе RAF вне выделения   ·   {0}",outside),13,Gold);
@@ -125,7 +129,7 @@ namespace RawDesk
             if(busy) { Note(L.T("Дождитесь завершения операции USB."));return; }
             if(!edit) return;
             var scope=byFilter?visible.ToArray():SelectedFrames();
-            var input=scope.Where(f=>f.IsRaw).ToArray();
+            var input=scope.Where(f=>f.IsRaf).ToArray();
             bool batch=byFilter || scope.Length>1;
             if(input.Length==0) { Note(L.T("Для проявки выберите RAF, снятый подключённой камерой.")); return; }
             var recipe=DevelopmentSettings();
@@ -233,13 +237,13 @@ namespace RawDesk
             };
             line(L.T("Совместимость"),L.F("✓ FUJIFILM {0} — проверено. В этой версии USB доступен только для этой модели. Отбор снимков и работа с рецептами доступны без камеры.",FujiTransport.SupportedModel));
             line(L.T("Язык интерфейса"),L.T("Нажмите шестерёнку, выберите язык и нажмите «Сохранить». Перезапуск не нужен."));
-            line("Ctrl+O",L.T("Открыть папку. RAF и JPEG выбираются отдельно. JPEG доступны для просмотра и отбора."));
+            line("Ctrl+O",L.F("Открыть папку. В «Отборе» доступны RAF, JPEG и файлы {0}. Для последних программа использует встроенное JPEG-превью или RAW-кодек Windows. В «Конвертации» видны только RAF и JPEG.",Frame.CullFormats));
             line("F2  /  F3",L.T("Отбор  /  Конвертация"));
             line(L.T("Папки"),L.T("В «Отборе» стрелка раскрывает ветку, щелчок по имени открывает снимки."));
             line(L.T("Панели"),L.T("Тяните границы по бокам снимка для изменения ширины панелей. Разделитель над фильтрами меняет высоту блоков. Размеры сохраняются."));
             line(L.T("Размер миниатюр"),L.T("Тяните верхнюю границу ленты вверх или вниз. Программа запомнит высоту ленты после перезапуска."));
-            line(L.T("Фильтры"),L.T("Слева внизу выберите RAF или JPEG и одну или несколько меток. «Все» сбрасывает фильтры. При свёрнутой левой панели фильтры доступны сверху."));
-            line(L.T("Связанные файлы"),L.T("Цепочка связывает RAF и JPEG с тем же именем, включая копии с _1, _2 и далее. Наведите указатель на карточку, чтобы увидеть имена."));
+            line(L.T("Фильтры"),L.T("В «Отборе» фильтр RAW объединяет все поддерживаемые RAW-файлы. Выберите тип файла и одну или несколько меток. «Все» сбрасывает фильтры. При свёрнутой левой панели фильтры доступны сверху."));
+            line(L.T("Связанные файлы"),L.T("Цепочка связывает RAW и JPEG с тем же именем, включая копии с _1, _2 и далее. Наведите указатель на карточку, чтобы увидеть имена."));
             line("←  →   Home  End",L.T("Перейти между снимками"));
             line(L.T("Колесо над лентой"),L.T("Прокрутить миниатюры, сохранив текущий кадр и выделение."));
             line(L.T("Ctrl / Shift + щелчок"),L.T("Добавить или убрать файл / выделить диапазон. Ctrl+Shift добавляет диапазон. Shift со стрелками меняет границы."));
@@ -247,7 +251,7 @@ namespace RawDesk
             line("6   7   8   9   5",L.T("Красная, жёлтая, зелёная, синяя, фиолетовая. Работает и с Ctrl."));
             line("0  /  Ctrl+Z",L.T("Снять метки у выделенных файлов / отменить последнюю смену меток всей группы."));
             line("Delete",L.T("В «Отборе» переместить выделенные файлы в корзину. Подтверждение можно вернуть в настройках (шестерёнка)."));
-            line(L.T("Z  /  двойной щелчок"),L.T("100% встроенного превью RAF или выбранного JPEG. Колесо меняет масштаб, мышь перемещает кадр."));
+            line(L.T("Z  /  двойной щелчок"),L.T("100% превью RAW или выбранного JPEG. Колесо меняет масштаб, мышь перемещает кадр."));
             line("F11  /  Esc",L.T("На весь экран  /  Вернуться"));
             p.Children.Add(SeparatorLine());
             line("Ctrl+S",L.T("Сохранить текущие настройки как рецепт с 14 парами R/B. Для вложенных папок введите путь через /."));

@@ -73,7 +73,7 @@ namespace RawDesk
             if(!one)
             {
                 int raw=files.Count(f=>f.IsRaw);
-                var count=Text(L.F("Выбрано файлов  ·  {0}      RAF  ·  {1}      JPEG  ·  {2}",files.Length,raw,files.Length-raw),14,Gold);
+                var count=Text(L.F("Выбрано файлов  ·  {0}      RAW  ·  {1}      JPEG  ·  {2}",files.Length,raw,files.Length-raw),14,Gold);
                 count.Margin=new Thickness(0,12,0,0); panel.Children.Add(count);
             }
             var names=Text(string.Join("\n",files.Select(f=>f.Name)),one?15:13,one?Gold:Light);
@@ -82,7 +82,7 @@ namespace RawDesk
             else panel.Children.Add(new ScrollViewer { Content=names, MaxHeight=112, VerticalScrollBarVisibility=ScrollBarVisibility.Auto });
             var folder=Text(Path.GetDirectoryName(file.FilePath),12,Muted);
             folder.TextWrapping=TextWrapping.Wrap; panel.Children.Add(folder);
-            var hint=Text((one?L.F("Парный {0} останется на месте. ",file.IsRaw?"JPEG":"RAF"):"")+
+            var hint=Text((one && file.PairRaw!=null?L.F("Парный {0} останется на месте. ",file.IsRaw?"JPEG":file.PairRaw.Kind):"")+
                 L.F("Если корзина Windows недоступна, файлы попадут в подпапку «{0}» в этой же папке.",RollTrash),13);
             hint.TextWrapping=TextWrapping.Wrap; hint.Margin=new Thickness(0,14,0,12); panel.Children.Add(hint);
             var skip=new CheckBox { Name="SkipDeleteConfirmation", Content=L.T("Больше не показывать"),

@@ -13,7 +13,8 @@ namespace RawDesk
         bool? rawFilter;
         bool HasFilters { get { return rawFilter.HasValue || labelFilter.Count>0; } }
         bool MatchesLabel(int label) { return labelFilter.Count==0 || labelFilter.Contains(label); }
-        bool MatchesType(Frame frame) { return !rawFilter.HasValue || frame.IsRaw==rawFilter.Value; }
+        bool InMode(Frame frame) { return !edit || !frame.IsCullOnly; }
+        bool MatchesType(Frame frame) { return InMode(frame) && (!rawFilter.HasValue || frame.IsRaw==rawFilter.Value); }
         void ClearFilters()
         {
             labelFilter.Clear();
@@ -32,9 +33,16 @@ namespace RawDesk
         }
 
         // Keep counts by type and label so navigation never scans the roll for totals.
-        readonly int[] rafTotals=new int[Frame.Names.Length], jpegTotals=new int[Frame.Names.Length];
-        int[] Totals(Frame frame) { return frame.IsRaw?rafTotals:jpegTotals; }
-        Action<bool,int> showAll, showRaf, showJpeg;
+        readonly int[] rawTotals=new int[Frame.Names.Length], jpegTotals=new int[Frame.Names.Length];
+        int[] Totals(Frame frame) { return frame.IsRaw?rawTotals:jpegTotals; }
+        void CountLabels()
+        {
+            Array.Clear(rawTotals,0,rawTotals.Length);
+            Array.Clear(jpegTotals,0,jpegTotals.Length);
+            foreach(var frame in frames) Totals(frame)[frame.Label]++;
+        }
+        Action<bool,int> showAll, showRaw, showJpeg;
+        TextBlock rawTitle;
         readonly Action<bool,int>[] showLabel=new Action<bool,int>[Frame.Names.Length];
         Action<bool> placeLabelButtons;
 
@@ -51,6 +59,7 @@ namespace RawDesk
             Dock(row,count,System.Windows.Controls.Dock.Right);
             if(label>=0) Dock(row,Circle(label));
             var caption=Text(title,12);
+            if(name=="FilterRaf") rawTitle=caption;
             if(label>=0)
             {
                 caption.Margin=new Thickness(6,0,0,0);
@@ -75,13 +84,22 @@ namespace RawDesk
         void MakeFilters()
         {
             showAll=AddFilter("FilterAll",L.T("Все"),L.T("Сбросить все фильтры"),()=>Filter(-1));
-            showRaf=AddFilter("FilterRaf","RAF",L.T("Только RAF · повторный щелчок снимает фильтр типа"),()=>FilterType(true));
+            showRaw=AddFilter("FilterRaf","RAW","",()=>FilterType(true));
             showJpeg=AddFilter("FilterJpeg","JPEG",L.T("Только JPG и JPEG · повторный щелчок снимает фильтр типа"),()=>FilterType(false));
             for(int i=0;i<Frame.Names.Length;i++)
             {
                 int label=i;
                 showLabel[i]=AddFilter("FilterLabel"+i,Frame.Names[i],Frame.Names[i]+L.T(" · можно выбрать несколько меток"),()=>Filter(label),i);
             }
+        }
+        void SetRawFilterTitle()
+        {
+            rawTitle.Text=edit?"RAF":"RAW";
+            string tip=edit?L.T("Только RAF · повторный щелчок снимает фильтр типа"):
+                L.F("{0} · повторный щелчок снимает фильтр типа",Frame.RawFormats);
+            var button=B("FilterRaf");
+            button.ToolTip=tip;
+            AutomationProperties.SetName(button,tip);
         }
         // Keep the same filters accessible when the left panel is collapsed.
         void PlaceFilters(bool sidebar)
@@ -107,14 +125,14 @@ namespace RawDesk
             int raw=0, jpeg=0;
             for(int i=0;i<showLabel.Length;i++)
             {
-                if(MatchesLabel(i)) { raw+=rafTotals[i]; jpeg+=jpegTotals[i]; }
-                int count=(rawFilter==false?0:rafTotals[i])+(rawFilter==true?0:jpegTotals[i]);
+                if(MatchesLabel(i)) { raw+=rawTotals[i]; jpeg+=jpegTotals[i]; }
+                int count=(rawFilter==false?0:rawTotals[i])+(rawFilter==true?0:jpegTotals[i]);
                 showLabel[i](labelFilter.Contains(i),count);
             }
             showAll(!HasFilters,frames.Count);
-            showRaf(rawFilter==true,raw);
+            showRaw(rawFilter==true,raw);
             showJpeg(rawFilter==false,jpeg);
-            B("Batch").IsEnabled=!busy && rawFilter!=false && raw>0;
+            B("Batch").IsEnabled=edit && !busy && rawFilter!=false && raw>0;
             T("FilterResult").Text=L.F("{0} из {1}",visible.Count,frames.Count);
             T("FilterResult").Foreground=HasFilters?Gold:Muted;
         }

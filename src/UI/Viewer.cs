@@ -110,8 +110,14 @@ namespace RawDesk
         {
             if(fullscreen) Fullscreen();
             T("Invite").Text=HasFilters?L.T("Нет подходящих кадров"):string.IsNullOrEmpty(State.Folder)?L.T("Откройте съёмку"):L.T("В папке нет снимков");
-            T("Hint").Text=HasFilters?L.T("Измените тип файла или выберите другие метки."):L.T("Перетащите папку или файлы RAF и JPEG в это окно");
+            T("Hint").Text=HasFilters?L.T("Измените тип файла или выберите другие метки."):
+                edit?L.T("Перетащите папку или файлы RAF и JPEG в это окно"):L.F("Перетащите сюда папку или снимки ({0}, JPEG)",Frame.RawFormats);
             B("Start").Content=HasFilters?L.T("Сбросить фильтры"):L.T("Выбрать папку");
+            if(edit && frames.Count==0 && hiddenRaws!=null && hiddenRaws.Length>0)
+            {
+                T("Invite").Text=L.T("В папке нет RAF и JPEG");
+                T("Hint").Text=L.F("Для просмотра файлов {0} перейдите в «Отбор» (F2).",Frame.CullFormats);
+            }
             if(visible.Count>0)
             {
                 T("Invite").Text=L.T("Выберите кадр");
@@ -158,7 +164,7 @@ namespace RawDesk
             bool rendered=proof!=null && shownSource==proof;
             var hist=shownHistogram;
             Show(edit?"InfoNoData":"NoData",hist==null);
-            if(edit) T("HistogramSource").Text=hist==null?"":rendered?L.T("Предпросмотр"):current.IsRaw?L.T("Превью RAF"):"JPEG";
+            if(edit) T("HistogramSource").Text=hist==null?"":rendered?L.T("Предпросмотр"):current.PreviewTitle;
             if(w<=0 || h<=0) return;
             for(int i=1;i<4;i++) canvas.Children.Add(new Line{X1=w*i/4,X2=w*i/4,Y2=h,Stroke=Ink("#2B2D31")});
             if(hist==null) return;
@@ -175,7 +181,7 @@ namespace RawDesk
         void Compare(bool original)
         {
             // A first automatic proof may arrive while Space is already down.
-            if(comparing==original || (original && (current==null || !current.IsRaw))) return;
+            if(comparing==original || (original && (current==null || !current.IsRaf))) return;
             comparing=original; RefreshImage();
         }
         void RefreshImage()
@@ -300,7 +306,7 @@ namespace RawDesk
             if(Keyboard.FocusedElement is TextBox) return;
             var combo=Keyboard.FocusedElement as ComboBox;
             if((combo!=null && combo.IsDropDownOpen) || Keyboard.FocusedElement is ComboBoxItem) return;
-            bool raw=edit && current!=null && current.IsRaw && !busy;
+            bool raw=edit && current!=null && current.IsRaf && !busy;
             if(e.Key==Key.Enter && Keyboard.Modifiers==ModifierKeys.Shift)
             {
                 if(raw && !e.IsRepeat) RequestProof(false);

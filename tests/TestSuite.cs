@@ -282,6 +282,7 @@ namespace RawDesk
                 PortableTests.Run();
                 if(PreviewTests.Main()!=0 || ProfileTests.Main()!=0 || ModelTests.Main()!=0 ||
                     TransportTests.Main()!=0 || DevelopTests.Main()!=0) return 1;
+            RawPreviewTests.Check();
             PairingTests.Run();
             LibraryTests.Check();
             LanguageCoverageTests.Check();

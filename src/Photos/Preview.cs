@@ -40,16 +40,35 @@ namespace RawDesk
         private const string Exif = Ifd + "exif/";
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        // maxEdge == 0 requests the full embedded JPEG, never an interpolation of the CFA.
-        public static BitmapSource Decode(string path, int maxEdge)
+        // maxEdge == 0 requests the full resolution of the chosen preview.
+        public static BitmapSource Decode(string path, int maxEdge, PhotoInfo info = null)
         {
             if (maxEdge < 0) throw new ArgumentOutOfRangeException("maxEdge");
             using (var file = Open(path))
             {
-                var jpeg = new JpegStream(file);
-                var frame = Header(jpeg);
-                int orientation = Orientation(frame);
+                var stream = new PreviewStream(file);
+                var frame = Header(stream);
+                if (info != null)
+                {
+                    // A RAW codec can decode the entire image just to open a frame.
+                    // Reuse it for the viewer's metadata and keep optional EXIF non-fatal.
+                    try { ReadMetadata(path, stream, frame, info); }
+                    catch (Exception e) { if (!IsMetadataError(e)) throw; }
+                }
+                int orientation = stream.Raw.Orientation != 0 ? stream.Raw.Orientation : Orientation(frame);
                 int width = frame.PixelWidth, height = frame.PixelHeight;
+                if (stream.CodecExtension != null)
+                {
+                    BitmapSource source = frame;
+                    if (maxEdge > 0 && maxEdge < Math.Max(width, height))
+                    {
+                        double scale = (double)maxEdge / Math.Max(width, height);
+                        source = new TransformedBitmap(frame, new ScaleTransform(scale, scale));
+                    }
+                    var pixels = new CachedBitmap(source, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                    pixels.Freeze();
+                    return Oriented(pixels, orientation);
+                }
                 if (maxEdge > 0 && maxEdge <= 320)
                 {
                     // Avoid decoding a multi-megapixel image for a filmstrip cell when
@@ -68,10 +87,10 @@ namespace RawDesk
                     catch (Exception e) { if (!IsMetadataError(e)) throw; }
                 }
 
-                jpeg.Position = 0;
+                stream.Position = 0;
                 var bitmap = new BitmapImage();
                 bitmap.BeginInit();
-                bitmap.StreamSource = jpeg;
+                bitmap.StreamSource = stream;
                 bitmap.CacheOption = BitmapCacheOption.OnLoad;
                 if (maxEdge > 0 && maxEdge < Math.Max(width, height))
                 {
@@ -88,48 +107,54 @@ namespace RawDesk
         {
             using (var file = Open(path))
             {
-                var jpeg = new JpegStream(file);
-                int width, height;
-                jpeg.RawDimensions(out width, out height);
-                var frame = Header(jpeg);
+                var stream = new PreviewStream(file);
                 var info = new PhotoInfo();
-                var data = Tags(frame);
-                info.Camera = Text(data, Ifd, 272);
-                if (info.Camera.Length == 0) info.Camera = jpeg.Model;
-                info.Lens = Text(data, Exif, 42036);
-                double f = Fraction(data, 33437), mm = Fraction(data, 37386), sec = Fraction(data, 33434);
-                if (f > 0) info.Aperture = "f/" + f.ToString("0.#", Inv);
-                if (mm > 0) info.FocalValue = mm.ToString("0.#", Inv);
-                if (sec > 0)
-                    info.ShutterValue = sec <= .5 ? "1/" + (1 / sec).ToString("0.#", Inv)
-                        : sec.ToString("0.##", Inv);
-                int iso = Number(data, Exif, 34855);
-                if (iso == 65535 || iso == 0) iso = Number(data, Exif, 34867);
-                if (iso > 0)
-                {
-                    info.IsoValue = iso;
-                    info.Iso = "ISO " + iso.ToString(Inv);
-                }
-                string date = Text(data, Exif, 36867);
-                if (date.Length == 0) date = Text(data, Ifd, 306);
-                DateTime ts;
-                if (DateTime.TryParseExact(date, "yyyy:MM:dd HH:mm:ss", Inv, DateTimeStyles.None, out ts))
-                    info.TakenAt = ts;
-                if (width == 0 || height == 0)
-                {
-                    width = frame.PixelWidth;
-                    height = frame.PixelHeight;
-                }
-                int orientation = Number(data, Ifd, 274);
-                bool swap = orientation >= 5 && orientation <= 8;
-                // The RAF sensor dimensions can differ from its embedded JPEG.
-                info.PreviewWidth = swap ? frame.PixelHeight : frame.PixelWidth;
-                info.PreviewHeight = swap ? frame.PixelWidth : frame.PixelHeight;
-                info.Dimensions = (swap ? height : width) + " × " + (swap ? width : height);
-                jpeg.Position=0;
-                info.AsShot=FujiMetadata.Read(jpeg);
+                ReadMetadata(path, stream, Header(stream), info);
                 return info;
             }
+        }
+
+        private static void ReadMetadata(string path, PreviewStream stream, BitmapFrame frame, PhotoInfo info)
+        {
+            var raw = stream.Raw;
+            int width = raw.Width, height = raw.Height;
+            if (stream.IsRaf) stream.RawDimensions(out width, out height);
+            var data = Tags(frame);
+            info.Camera = raw.Model.Length != 0 ? raw.Model : Text(data, Ifd, 272);
+            if (info.Camera.Length == 0) info.Camera = stream.RafModel;
+            info.Lens = raw.Lens.Length != 0 ? raw.Lens : Text(data, Exif, 42036);
+            double f = raw.Aperture > 0 ? raw.Aperture : Fraction(data, 33437);
+            double mm = raw.Focal > 0 ? raw.Focal : Fraction(data, 37386);
+            double sec = raw.Seconds > 0 ? raw.Seconds : Fraction(data, 33434);
+            if (f > 0) info.Aperture = "f/" + f.ToString("0.#", Inv);
+            if (mm > 0) info.FocalValue = mm.ToString("0.#", Inv);
+            if (sec > 0)
+                info.ShutterValue = sec <= .5 ? "1/" + (1 / sec).ToString("0.#", Inv)
+                    : sec.ToString("0.##", Inv);
+            int iso = raw.Iso > 0 ? raw.Iso : Number(data, Exif, 34855);
+            if (iso == 65535 || iso == 0) iso = Number(data, Exif, 34867);
+            if (iso > 0)
+            {
+                info.IsoValue = iso;
+                info.Iso = "ISO " + iso.ToString(Inv);
+            }
+            string date = raw.Date.Length != 0 ? raw.Date : Text(data, Exif, 36867);
+            if (date.Length == 0) date = Text(data, Ifd, 306);
+            DateTime ts;
+            if (DateTime.TryParseExact(date, "yyyy:MM:dd HH:mm:ss", Inv, DateTimeStyles.None, out ts))
+                info.TakenAt = ts;
+            if (width == 0 || height == 0)
+            {
+                width = frame.PixelWidth;
+                height = frame.PixelHeight;
+            }
+            int orientation = raw.Orientation != 0 ? raw.Orientation : Number(data, Ifd, 274);
+            bool swap = orientation >= 5 && orientation <= 8;
+            // The sensor dimensions can differ from the embedded JPEG.
+            info.PreviewWidth = swap ? frame.PixelHeight : frame.PixelWidth;
+            info.PreviewHeight = swap ? frame.PixelWidth : frame.PixelHeight;
+            info.Dimensions = (swap ? height : width) + " × " + (swap ? width : height);
+            if (!Frame.CullOnly(path)) info.AsShot=FujiMetadata.Read(stream);
         }
 
         private static FileStream Open(string path)
@@ -138,13 +163,33 @@ namespace RawDesk
         }
 
         // BitmapCacheOption.None lets us query EXIF and dimensions without loading the pixels.
-        private static BitmapFrame Header(JpegStream stream)
+        private static BitmapFrame Header(PreviewStream stream)
         {
             stream.Position = 0;
-            var frame = new JpegBitmapDecoder(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+            BitmapFrame frame;
+            if (stream.CodecExtension == null)
+                frame = new JpegBitmapDecoder(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
+            else
+            {
+                // Older cameras can omit the JPEG. Only use a Windows codec that
+                // actually supports this RAW format, not a generic TIFF reader.
+                try
+                {
+                    var decoder = BitmapDecoder.Create(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None);
+                    if (!Array.Exists(decoder.CodecInfo.FileExtensions.Split(','),
+                        ext => ext.Trim().Equals(stream.CodecExtension, StringComparison.OrdinalIgnoreCase)))
+                        throw new NotSupportedException();
+                    frame = decoder.Frames[0];
+                }
+                catch (Exception e)
+                {
+                    if (!IsMetadataError(e)) throw;
+                    throw new InvalidDataException(L.T("Нет встроенного JPEG-превью. Windows не удалось открыть этот RAW-файл."), e);
+                }
+            }
             long pixels = (long)frame.PixelWidth * frame.PixelHeight;
             if (pixels <= 0 || pixels > 160000000)
-                throw new InvalidDataException(L.T("Недопустимый размер JPEG."));
+                throw new InvalidDataException(L.T("Недопустимый размер изображения."));
             return frame;
         }
 
@@ -212,20 +257,29 @@ namespace RawDesk
             return denominator == 0 ? 0 : (double)(uint)packed / denominator;
         }
 
-        // RAF uses a big-endian directory. Give WIC a seekable window rather than
-        // copying the entire RAF (or even its JPEG) into a managed byte array.
-        private sealed class JpegStream : Stream
+        // Give WIC a seekable window without copying the RAW or its JPEG.
+        private sealed class PreviewStream : Stream
         {
             private readonly FileStream file;
             private readonly long start, length, metaStart, metaLength;
-            internal readonly string Model = "";
+            internal readonly string RafModel = "";
+            internal readonly bool IsRaf;
+            internal readonly RawPreview Raw;
+            internal readonly string CodecExtension;
 
-            public JpegStream(FileStream source)
+            public PreviewStream(FileStream source)
             {
                 file = source;
                 if (file.ReadByte() == 0xff && file.ReadByte() == 0xd8)
                 {
                     length = file.Length;
+                }
+                else if (Frame.CullOnly(file.Name))
+                {
+                    Raw = RawPreview.Read(file);
+                    if (Raw.Length == 0) CodecExtension = Path.GetExtension(file.Name);
+                    start = Raw.Start;
+                    length = Raw.Length == 0 ? file.Length : Raw.Length;
                 }
                 else
                 {
@@ -233,7 +287,8 @@ namespace RawDesk
                     var header = new BinaryReader(file).ReadBytes(100);
                     if (header.Length != 100 || Encoding.ASCII.GetString(header, 0, 16) != "FUJIFILMCCD-RAW ")
                         throw new InvalidDataException(L.T("Файл не является снимком RAF или JPEG."));
-                    Model = Encoding.ASCII.GetString(header, 28, 32).Trim('\0', ' ');
+                    IsRaf = true;
+                    RafModel = Encoding.ASCII.GetString(header, 28, 32).Trim('\0', ' ');
                     start = BigEndian(header, 84);
                     length = BigEndian(header, 88);
                     metaStart = BigEndian(header, 92);
@@ -244,6 +299,7 @@ namespace RawDesk
                     if (file.ReadByte() != 0xff || file.ReadByte() != 0xd8)
                         throw new InvalidDataException(L.T("В RAF не найдено JPEG-превью."));
                 }
+                if (Raw == null) Raw = new RawPreview();
                 Position = 0;
             }
 

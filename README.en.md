@@ -1,8 +1,8 @@
-# Kadr RAW 0.7.0 · Windows x64
+# Kadr RAW 0.8.0 · Windows x64
 
 **Made by photographers, for photographers.**
 
-Kadr RAW is a free, open-source app for FUJIFILM photographers. Pick your best shots, compare film recipes on the same photo, and develop a whole series using the camera’s image processor.
+Kadr RAW is a free, open-source app for culling raw and JPEG photos. If you shoot with a FUJIFILM X-T30 II, you can compare film recipes on the same photo and develop a whole series of RAF files using the camera’s image processor.
 
 [Project website](https://kn-develop.github.io/kadr-raw/en/) · [Compatibility](#compatibility) · [Latest release](https://github.com/KN-develop/kadr-raw/releases/latest) · [Questions and bug reports](https://github.com/KN-develop/kadr-raw/issues) · [Руководство на русском](README.md)
 
@@ -12,7 +12,9 @@ Send suggestions, camera compatibility questions and bug reports to the develope
 
 ## Compatibility
 
-Version 0.7.0 supports USB connections only to the **FUJIFILM X-T30 II**. Without a camera, you can browse and cull RAF and JPEG files and create, import, and save recipes on your computer.
+You can cull photos and manage local recipes without a connected camera. The app accepts photos from FUJIFILM (RAF), Nikon (NEF), Canon (CR2 and CR3), and Sony (ARW, SR2, SRF), DNG files from a variety of cameras and smartphones, and files with the extensions `.raw`, `.jpg`, and `.jpeg`.
+
+Version 0.8.0 supports USB connections only to the **FUJIFILM X-T30 II**.
 
 | Camera | Status | USB features |
 | --- | --- | --- |
@@ -45,11 +47,13 @@ The full license text is available in English in `LICENSE.txt` and under **F1 �
 
 ## Culling without a camera
 
+The app first looks for an embedded JPEG preview, which requires no extra codecs. For NEF, CR2, CR3, ARW, SR2, SRF, DNG, and RAW files without a usable preview, the app tries a compatible RAW codec installed in Windows, such as Raw Image Extension. Several formats share the `.raw` extension. If neither a preview nor a compatible codec is available, the file stays in the filmstrip without an image. You can still select and label it.
+
 1. In **Folders** on the left, click an arrow to expand a branch or click a folder name to view its photos. You can also press **Ctrl+O** or drag a folder or photo into the window. The folder tree shows the current folder. Click the circular arrow to refresh the tree.
 2. Click a thumbnail or use the arrow keys. To select multiple files, click the boxes in the upper-left corners of the thumbnails. **Ctrl+click** adds or removes a single file, **Shift+click** selects a range, and **Ctrl+Shift+click** adds a range to the selection. In the filmstrip, check marks identify selected files and a bright border marks the current photo.
 3. Under **Apply label** on the right, choose a color for the entire selection. **Ctrl+Z** restores all previous labels in one step. **Advance after labeling** moves to the next photo only when a single file is selected.
 4. In **Cull**, press **Delete** or click **Move to Recycle Bin…** at the bottom right. Review the file list and confirm once for the entire selection. A paired file moves only if you select it too. To skip the prompt next time, select **Don’t ask again** and confirm. To bring back the prompt, click the gear in the upper-right corner, enable **Confirm before deleting photos**, and click **Save**.
-5. Switch to **Develop**. Your filters and selection stay in place. The top bar shows the total number of selected files and how many are RAF files. In full screen, the selection count stays above the photo.
+5. **Develop** shows only RAF and JPEG files. You can develop only RAF files taken with the connected camera. When you switch modes, your filters stay in place and only visible files stay selected. The top bar shows the total number of selected files and how many are RAF files. In full screen, the selection count stays above the photo.
 
 ### Filters and paired photos
 
@@ -59,9 +63,9 @@ Drag the vertical dividers on either side of the photo to resize the left and ri
 
 Drag the **top edge of the filmstrip** up to enlarge the thumbnails or down to fit more photos. Both modes share the same filmstrip and panel sizes. The app remembers them between sessions. In a small window, the app temporarily limits their size to leave room for the photo.
 
-Choose **RAF** or **JPEG** (both `.jpg` and `.jpeg`). You can also select multiple colors and **Unlabeled**. For example, selecting RAF, red, and green leaves only red- and green-labeled RAF files in the filmstrip. Label counts reflect the selected file type, and file type counts reflect the selected labels. Only visible files stay selected after filtering. Click a filter again to clear it. Click **All** or open another folder to clear all filters.
+In **Cull**, the **RAW** filter includes RAF, NEF, CR2, CR3, ARW, SR2, SRF, DNG, and RAW files. In **Develop**, this filter changes to **RAF**. The **JPEG** filter includes both `.jpg` and `.jpeg` in either mode. You can also select multiple colors and **Unlabeled**. Label counts reflect the selected file type, and file type counts reflect the selected labels. Only visible files stay selected after filtering. Click a filter again to clear it. Click **All** or open another folder to clear all filters.
 
-A turquoise line connects adjacent thumbnails of a RAF file and its JPEGs. For example, `DSCF0001.RAF`, `DSCF0001.JPG`, and `DSCF0001_1.jpg` form one group. The app also recognizes suffixes such as `_2`, `_3`, and so on. When you open a folder, exact filename matches take priority. If a filter hides a paired file, the chain icon remains visible. Hover over the icon to see the filenames. You can select and label each file independently.
+A turquoise line connects adjacent thumbnails of a raw file and its JPEGs. For example, `DSCF0001.RAF`, `DSCF0001.JPG`, and `DSCF0001_1.jpg` form one group. The app also recognizes suffixes such as `_2`, `_3`, and so on. When you open a folder, exact filename matches take priority. If a filter hides a paired file, the chain icon remains visible. Hover over the icon to see the filenames. You can select and label each file independently.
 
 ### Restoring a deleted photo
 

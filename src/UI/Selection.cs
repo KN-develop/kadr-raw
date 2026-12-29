@@ -149,7 +149,7 @@ namespace RawDesk
         void UpdateSelectionActions()
         {
             int count=strip.SelectedItems.Count;
-            int raws=strip.SelectedItems.Cast<Frame>().Count(f=>f.IsRaw);
+            int raws=strip.SelectedItems.Cast<Frame>().Count(f=>f.IsRaf);
             bool many=count>1;
             B("SelectAll").IsEnabled=visible.Count>0 && count<visible.Count;
             Show("SelectionSummary",many);
@@ -163,7 +163,7 @@ namespace RawDesk
             editor.Opacity=canEdit?1:0.42;
             Q<CheckBox>("AutoProof").IsEnabled=canEdit;
             Show("ReturnRaw",edit && !many && SourceFor(current)!=null);
-            B("Proof").IsEnabled=!busy && current!=null && current.IsRaw;
+            B("Proof").IsEnabled=!busy && current!=null && current.IsRaf;
             B("OtherFolder").IsEnabled=B("Export").IsEnabled=!busy && raws>0;
             if(!busy)
             {

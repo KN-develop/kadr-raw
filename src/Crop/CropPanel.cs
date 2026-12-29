@@ -66,7 +66,7 @@ namespace RawDesk
         void UpdateCropButton()
         {
             var b=B("CropButton");
-            b.IsEnabled=current!=null && current.IsRaw && local!=null && local.Image!=null && (!busy || runningProof!=null);
+            b.IsEnabled=current!=null && current.IsRaf && local!=null && local.Image!=null && (!busy || runningProof!=null);
             bool applied=b.IsEnabled && !local.Crop.IsEmpty;
             b.Foreground=applied?Gold:Light;
             b.ToolTip=applied?L.T("Изменить сохранённое кадрирование · C"):L.T("Кадрировать и выровнять текущий RAF · C");

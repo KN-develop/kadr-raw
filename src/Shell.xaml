@@ -355,7 +355,7 @@
        </Border>
       </Canvas>
       <TextBlock x:Name="Invite" HorizontalAlignment="Center" FontSize="24" FontWeight="SemiBold" Text="Откройте съёмку" Margin="0,14,0,7"/>
-      <TextBlock x:Name="Hint" HorizontalAlignment="Center" MaxWidth="420" TextWrapping="Wrap" Foreground="#A1A5AE" FontSize="14" TextAlignment="Center" Text="Перетащите папку или файлы RAF и JPEG в это окно"/>
+      <TextBlock x:Name="Hint" HorizontalAlignment="Center" MaxWidth="420" TextWrapping="Wrap" Foreground="#A1A5AE" FontSize="14" TextAlignment="Center"/>
       <Button x:Name="Start" Style="{StaticResource accent}" Content="Выбрать папку" Margin="0,24,0,0" Padding="20,9" HorizontalAlignment="Center"/>
      </StackPanel>
      <Border x:Name="Badge" HorizontalAlignment="Left" VerticalAlignment="Top" Background="#C2161719" CornerRadius="4" Padding="9,5" Margin="14" Visibility="Collapsed">
