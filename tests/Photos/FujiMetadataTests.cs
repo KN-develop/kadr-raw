@@ -19,7 +19,7 @@ namespace RawDesk
             Put(b,at,id,2,big); Put(b,at+2,type,2,big);
             Put(b,at+4,count,4,big); Put(b,at+8,value,4,big);
         }
-        static byte[] Sample(bool big)
+        internal static byte[] Sample(bool big)
         {
             var b=new byte[Note+Pair+8];
             Put(b,0,unchecked((int)0xffd8ffe1),4,true);

@@ -16,12 +16,12 @@ namespace RawDesk
             if (!success) throw new Exception("Preview: " + description);
         }
 
-        internal static byte[] Jpeg(int orientation)
+        internal static byte[] Jpeg(int orientation,int width=96,int height=64)
         {
-            byte[] pattern = new byte[96 * 64];
+            byte[] pattern = new byte[width * height];
             for (int i = 0; i < pattern.Length; i++)
-                pattern[i] = (byte)(20 + 70 * ((i % 96) / 48 + 2 * (i / 3072)));
-            var source = BitmapSource.Create(96, 64, 96, 96, PixelFormats.Gray8, null, pattern, 96);
+                pattern[i] = (byte)(20 + 70 * ((i % width) / (width/2) + 2 * (i / (pattern.Length/2))));
+            var source = BitmapSource.Create(width, height, 96, 96, PixelFormats.Gray8, null, pattern, width);
             var encoder = new JpegBitmapEncoder { QualityLevel = 95 };
             BitmapMetadata meta = null;
             if (orientation > 0)

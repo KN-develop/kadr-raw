@@ -201,6 +201,10 @@ namespace RawDesk
         void Dirty(bool marks=false,bool presets=false)
         {
             stateDirty=true; marksDirty|=marks; presetsDirty|=presets;
+            ScheduleSave();
+        }
+        void ScheduleSave()
+        {
             if (!saving.IsEnabled) saving.Start();
         }
         bool Flush()
@@ -208,6 +212,7 @@ namespace RawDesk
             saving.Stop();
             try
             {
+                frameEdits.Flush();
                 if(marksDirty && !string.IsNullOrEmpty(State.Folder))
                 {
                     Store.Save(Store.Labels(State.Folder),marks);
@@ -270,7 +275,7 @@ namespace RawDesk
                 T("PathTitle").Text=dir; T("PathTitle").ToolTip=dir;
                 Win.Title=(new DirectoryInfo(dir)).Name+"   ·   Kadr RAW";
                 history.Clear();
-                current=null;
+                // DisplaySelection closes the crop editor while the previous frame is still valid.
                 var wanted=frames.FirstOrDefault(f=>string.Equals(f.Name,target,StringComparison.OrdinalIgnoreCase));
                 ClearFilters(); Rebind(Math.Max(0,frames.IndexOf(wanted))); Dirty();
                 SyncFolderTree();
@@ -413,7 +418,8 @@ namespace RawDesk
                 Rebind(emptyRoll?0:-1,keep);
             }
             else if(current==null) ShowEmptyViewer();
-            if(edit) Sync();
+            if(edit && changed) OpenFrameEditor();
+            else if(edit) Sync();
             Show("SelectPane",!edit); Show("DeletePanel",!edit); Show("EditPane",edit); Show("ExportPanel",edit);
             UpdatePanels();
             Q<ScrollViewer>("OptionsScroll").ScrollToHome();

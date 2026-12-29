@@ -34,6 +34,7 @@ namespace RawDesk
             }
         }
         public string Kind { get; private set; }
+        internal long Length, WriteUtcTicks;
         public bool IsRaf { get { return Kind=="RAF"; } }
         public bool IsCullOnly { get { return Array.IndexOf(OtherRawTypes,Kind)>=0; } }
         public bool IsRaw { get { return IsRaf || IsCullOnly; } }
@@ -163,8 +164,10 @@ namespace RawDesk
         }
         public static List<Frame> List(string path, ThumbQueue thumbs)
         {
-            return Ordered(Directory.EnumerateFiles(path).Where(Supports)
-                .Select(file=>new Frame { FilePath=file, Queue=thumbs })).ToList();
+            // Directory enumeration already supplies both values, even on a slow card.
+            return Ordered(new DirectoryInfo(path).EnumerateFiles().Where(file=>Supports(file.Name))
+                .Select(file=>new Frame { FilePath=file.FullName, Queue=thumbs,
+                    Length=file.Length, WriteUtcTicks=file.LastWriteTimeUtc.Ticks })).ToList();
         }
     }
 

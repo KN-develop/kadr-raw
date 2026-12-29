@@ -69,7 +69,7 @@ namespace RawDesk
         internal static IPtp ExportCamera(byte[] source, string folder, Action<byte[]> profileWritten=null,
             Action<string,byte[]> saved=null)
         {
-            return new Camera { Source=source, Output=Jpeg(6240,4160), Full=true,
+            return new Camera { Source=source, Output=Jpeg(6240,4160),
                 DirectoryPath=folder, ProfileWritten=profileWritten??delegate { }, Saved=saved };
         }
 
@@ -83,7 +83,6 @@ namespace RawDesk
             public Action<string,byte[]> Saved;
             private string[] before;
             public string DirectoryPath;
-            public bool Full;
             public Fault Error;
             public int Starts, Deletes, Uploads, Downloads;
             private int infoReads, polls, profileReads;
@@ -94,7 +93,7 @@ namespace RawDesk
                 if (op == 0x900C)
                 {
                     if(Saved!=null) before=Directory.GetFiles(DirectoryPath,"*.jpg");
-                    if(Full && Deletes==1 && ProfileWritten!=null)
+                    if(Deletes==1 && ProfileWritten!=null)
                         Starts=Deletes=Uploads=Downloads=infoReads=polls=profileReads=0;
                     Check(++Uploads == 1 && args.SequenceEqual(new uint[] { 0, 0, 0 }), "RAF upload params");
                     Check(data.Length == 82 && BitConverter.ToUInt16(data, 4) == 0xF802 &&
@@ -116,7 +115,7 @@ namespace RawDesk
                 {
                     Check(op == 0x1016 && args.Single() == 0xD183 && polls == 1 && profileReads == 2,
                         "trigger after verification and baseline");
-                    Check(++Starts == 1 && data.Length == 2 && BitConverter.ToUInt16(data, 0) == (Full ? 1 : 0), "trigger");
+                    Check(++Starts == 1 && data.SequenceEqual(new byte[] { 1, 0 }), "expected full-resolution trigger");
                     if (Error == Fault.TriggerError) throw new PtpException(op, 0x2019);
                 }
             }
@@ -187,17 +186,17 @@ namespace RawDesk
             catch (InvalidDataException) { Check(mismatch.Uploads == 0, "other model RAF preflight"); }
 
             var camera = new Camera { Name = "FUJIFILM X-T5", ProfileCode = "FF123456", Source = raf,
-                Output = Jpeg(7728, 5152), DirectoryPath = output, Full = true };
+                Output = Jpeg(7728, 5152), DirectoryPath = output };
             int limit = 0;
             string path = Develop.Render(camera, input, recipe, true, output, null, (wanted, actual) => limit = actual);
             Check(limit == 100 && camera.Deletes == 1 && File.ReadAllBytes(path).SequenceEqual(camera.Output),
                 "other model full-size output and profile");
 
-            var unknown = new Camera { Name = "", ProfileCode = "FA123456", Source = raf, Output = preview, DirectoryPath = output };
+            var unknown = new Camera { Name = "", ProfileCode = "FA123456", Source = raf, Output = camera.Output, DirectoryPath = output };
             Develop.Render(unknown, input, recipe, false, output, null, delegate { });
             Check(unknown.Uploads == 1 && unknown.Deletes == 1, "Windows model unavailable");
 
-            var small = new Camera { Name = "X-T5", Source = raf, Output = preview, DirectoryPath = output, Full = true };
+            var small = new Camera { Name = "X-T5", Source = raf, Output = preview, DirectoryPath = output };
             try { Develop.Render(small, input, recipe, true, output, null, delegate { }); throw new Exception("Thumbnail exported"); }
             catch (IOException) { Check(small.Downloads == 1 && small.Deletes == 0, "keep invalid export on device"); }
 
@@ -208,7 +207,7 @@ namespace RawDesk
 
             byte[] testedRaf = Raf("X-T30 II");
             File.WriteAllBytes(input, testedRaf);
-            var tested = new Camera { Source = testedRaf, Output = camera.Output, DirectoryPath = output, Full = true };
+            var tested = new Camera { Source = testedRaf, Output = camera.Output, DirectoryPath = output };
             try { Develop.Render(tested, input, recipe, true, output, null, delegate { }); throw new Exception("Wrong tested size accepted"); }
             catch (IOException) { Check(tested.Downloads == 1 && tested.Deletes == 0, "tested sensor size must match"); }
         }
@@ -231,17 +230,21 @@ namespace RawDesk
             File.WriteAllBytes(input, raf);
             Directory.CreateDirectory(output);
             File.WriteAllText(existing, "original");
-            var camera = new Camera { Source = raf, Output = full, Full = true, DirectoryPath = output };
+            var camera = new Camera { Source = raf, Output = full, DirectoryPath = output };
             string path = Develop.Render(camera, input, recipe, true, output, null);
             Check(camera.Deletes == 1 && File.ReadAllBytes(path).SequenceEqual(full), "full result");
             Check(Path.GetFileName(path) == "DSCF0012_1.jpg" && File.ReadAllText(existing) == "original", "collision");
-            camera = new Camera { Source = raf, Output = preview, DirectoryPath = output };
+            camera = new Camera { Source = raf, Output = Jpeg(3120,2080), DirectoryPath = output };
+            try { Develop.Render(camera, input, recipe, false, output, null); throw new Exception("Reduced proof accepted"); }
+            catch(IOException) { Check(camera.Downloads==1 && camera.Deletes==0,"keep invalid proof on device"); }
+            camera = new Camera { Source = raf, Output = full, DirectoryPath = output };
             string temp = Develop.Render(camera, input, recipe, false, output, null);
-            Check(camera.Deletes == 1 && temp != path && File.ReadAllBytes(temp).SequenceEqual(preview), "preview result");
+            Check(camera.Deletes == 1 && Path.GetFileName(temp).StartsWith("preview-") &&
+                File.ReadAllBytes(temp).SequenceEqual(full), "full quality temporary preview");
             Check(File.ReadAllBytes(input).SequenceEqual(raf), "source unchanged");
 
             var highDR=recipe.Copy(); highDR.DynamicRange=400;
-            var limitedCamera=new Camera{Source=raf,Output=preview,DirectoryPath=output};
+            var limitedCamera=new Camera{Source=raf,Output=full,DirectoryPath=output};
             int inFile=0;
             Develop.Render(limitedCamera,input,highDR,false,output,null,(wanted,actual)=>inFile=actual);
             Check(inFile==100 && highDR.DynamicRange==400,"Limit DR without altering recipe");
@@ -250,7 +253,7 @@ namespace RawDesk
             {
                 if (fault == Fault.None) continue;
                 string destination = Path.Combine(root, fault.ToString());
-                camera = new Camera { Source = raf, Output = preview, DirectoryPath = destination, Error = fault };
+                camera = new Camera { Source = raf, Output = full, DirectoryPath = destination, Error = fault };
                 try
                 {
                     Develop.Render(camera, input, recipe, false, destination, null);

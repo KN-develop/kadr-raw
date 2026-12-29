@@ -259,10 +259,12 @@ namespace RawDesk
             foreach(string path in Directory.GetFiles(dir)) File.Delete(path);
             Directory.Delete(dir);
             File.Delete(Store.Labels(dir));Directory.Delete(Path.Combine(Store.Root,"labels"));
+            Directory.Delete(Path.Combine(Store.Root,"edits"),true);
             File.Delete(Store.Settings);File.Delete(Store.Settings+".bak");
             File.Delete(Store.Library);File.Delete(Store.Library+".bak");Directory.Delete(Store.Root);
             Console.WriteLine("UI OK: left clicks, recycled cards, separate RAF/JPEG, zoom, labels, JPEG lock, WB switch, named save/load and restart.");
             PresetPickerTests.Check();
+            FrameEditTests.Check();
             ProofTests.Check();
             CullingTests.Run();
             SelectionTests.Run();

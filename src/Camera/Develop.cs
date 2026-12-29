@@ -18,7 +18,7 @@ namespace RawDesk
         private const uint Profile = 0xD185, Trigger = 0xD183;
         private const ushort GetHandles = 0x1007, GetInfo = 0x1008, GetObject = 0x1009, DeleteObject = 0x100B;
 
-        public static string Render(IPtp camera, string rafPath, Recipe settings, bool fullSize,
+        public static string Render(IPtp camera, string rafPath, Recipe settings, bool export,
                                     string outputDirectory, Action<string> progress, Action<int,int> limitedDR = null)
         {
             if (progress == null) progress = delegate { };
@@ -27,9 +27,10 @@ namespace RawDesk
                 bool testedModel = CameraModel.IsTested(camera.Model);
                 settings = settings.Copy();
                 settings.Check();
-                var crop=fullSize?CropStore.Read(rafPath):null;
+                // A proof stays uncropped so the viewer can apply or change the frame once.
+                var crop=export?CropStore.Read(rafPath):null;
                 string directory = Directory.CreateDirectory(outputDirectory).FullName;
-                string stem = fullSize ? Path.GetFileNameWithoutExtension(rafPath) : "preview-" + Guid.NewGuid().ToString("N");
+                string stem = export ? Path.GetFileNameWithoutExtension(rafPath) : "preview-" + Guid.NewGuid().ToString("N");
 
                 progress(L.T("Передача RAF в камеру…"));
                 Upload(camera, rafPath);
@@ -56,10 +57,12 @@ namespace RawDesk
                 camera.Write(SetValue, written, Profile);
                 ProfileCodec.Verify(original, written, camera.Read(GetValue, Profile), testedModel);
 
-                progress(fullSize ? L.T("Проявка JPEG в камере…") : L.T("Пробная проявка в камере…"));
+                progress(export ? L.T("Проявка JPEG в камере…") : L.T("Пробная проявка в камере…"));
                 // Include any stale results and any enumerated input in the baseline.
                 var existing = Handles(camera);
-                camera.Write(SetValue, new byte[] { fullSize ? (byte)1 : (byte)0, 0 }, Trigger);
+                // D183=0 returns only 3120 x 2080 on the X-T30 II, even with L/Fine in D185.
+                // Both manual and automatic proofs need the same full JPEG as an export.
+                camera.Write(SetValue, new byte[] { 1, 0 }, Trigger);
                 uint handle = WaitForNewObject(camera, existing);
                 string saved;
                 byte[] info;
@@ -69,7 +72,7 @@ namespace RawDesk
                     info = camera.Read(GetInfo, handle);
                     uint size = InspectInfo(info);
                     byte[] image = camera.Read(GetObject, handle);
-                    VerifyJpeg(image, size, fullSize, testedModel);
+                    VerifyJpeg(image, size, true, testedModel);
                     if(crop!=null && !crop.IsEmpty)
                     {
                         progress(L.T("Кадрирование JPEG…"));

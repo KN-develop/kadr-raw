@@ -213,6 +213,7 @@ namespace RawDesk
             {
                 if(bank==null || Store.Encode(bank)!=before) continue;
                 bank.Folder=copy.Folder; bank.Name=copy.Name;
+                if(bank==Active) RememberFrameSettings();
             }
             source.Folder=copy.Folder; source.Name=copy.Name;
             RefreshSaved(source); Titles(); Dirty(presets:true);

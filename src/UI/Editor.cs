@@ -15,8 +15,9 @@ namespace RawDesk
 {
     internal sealed partial class Shell
     {
-        // A selected slot is a persistent PC recipe. Until a slot is chosen,
-        // edits are made on a private copy of this frame's shooting parameters.
+        // Returning to a frame always edits a private copy, even if its last
+        // recipe came from a working bank.
+        readonly FrameEdits frameEdits=new FrameEdits();
         Recipe frameRecipe=new Recipe(), frameOriginal;
         bool readingSettings, frameEdited;
         bool UsingBank { get { return frameRecipe==null; } }
@@ -223,7 +224,16 @@ namespace RawDesk
             Range(L.T("Монохром MG"),x=>x.MonoMG,(x,v)=>x.MonoMG=v,-18,18);
             resetSettings=Btn("",delegate
             {
-                if(!UsingBank) { LoadFrameSettings(current,local); SettingsChanged(); return; }
+                if(!UsingBank)
+                {
+                    if(frameEdited && current!=null && current.IsRaf)
+                    {
+                        frameEdits.Reset(current);
+                        ScheduleSave();
+                    }
+                    ReadFileSettings(); Sync(); SettingsChanged();
+                    return;
+                }
                 if(Confirm(L.F("Сбросить настройки и все сдвиги ББ в C{0}? Рецепты сохранятся.",State.Active+1)))
                     Replace(new Recipe());
             });
@@ -246,13 +256,45 @@ namespace RawDesk
             }
             return p;
         }
-        void LoadFrameSettings(Frame frame,DisplayFrame data)
+        void ReadFileSettings()
         {
-            readingSettings=frame!=null && data==null;
+            readingSettings=current!=null && local==null;
             frameEdited=false;
-            frameOriginal=data==null?new Recipe():data.Info.AsShot;
+            frameOriginal=local==null?new Recipe():local.Info.AsShot;
             frameRecipe=frameOriginal.Copy();
-            if(edit) Sync();
+        }
+        void OpenFrameEditor()
+        {
+            if(current!=null && current.IsRaf && !UsingBank && !frameEdited)
+            {
+                try
+                {
+                    var saved=frameEdits.Read(current);
+                    if(saved!=null)
+                    {
+                        frameRecipe=saved.Settings.Copy();
+                        frameOriginal=saved.Original;
+                        frameEdited=true;
+                        readingSettings=false;
+                    }
+                }
+                catch(Exception e) { Note(L.T("Не удалось восстановить настройки кадра. ")+e.Message); }
+            }
+            Sync();
+            if(frameEdited || UsingBank) QueueRestoredProof();
+        }
+        void RememberFrameSettings()
+        {
+            if(current==null || !current.IsRaf || (!frameEdited && !UsingBank)) return;
+            frameEdits.Remember(current,Active,frameOriginal);
+            ScheduleSave();
+        }
+        void SettingsChanged(bool fromEditor=true)
+        {
+            revision++;
+            RememberFrameSettings();
+            if(fromEditor) QueueProof();
+            else UpdateProofBadge();
         }
         internal void Switch(int n)
         {
@@ -348,6 +390,7 @@ namespace RawDesk
             if(existing!=null && !Confirm(L.F("Обновить рецепт «{0}» вместе со всеми сдвигами ББ?",copy.DisplayPath))) return;
             Active.Name=copy.Name; Active.Folder=copy.Folder;
             if(UsingBank) State.BankEdited[State.Active]=true;
+            RememberFrameSettings();
             if(existing==null) State.Presets.Add(copy); else State.Presets[State.Presets.IndexOf(existing)]=copy;
             RefreshSaved(copy); Titles(); Dirty(presets:true);
             if(Flush()) Note(L.F("Рецепт «{0}» сохранён",copy.DisplayPath));

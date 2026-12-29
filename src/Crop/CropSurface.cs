@@ -9,11 +9,31 @@ namespace RawDesk
 {
     internal sealed partial class Shell
     {
-        internal static readonly Lazy<Cursor> CropRotateCursor=new Lazy<Cursor>(delegate
+        static readonly Cursor[] rotationCursors=new Cursor[8];
+        internal static Cursor CropRotateCursor(int step)
         {
-            using(var stream=typeof(Shell).Assembly.GetManifestResourceStream("Rotate.cur"))
-                return new Cursor(stream,true);
-        });
+            if(rotationCursors[step]==null)
+            {
+                string name=step==0?"Rotate.cur":"Rotate"+(step*45)+".cur";
+                using(var stream=typeof(Shell).Assembly.GetManifestResourceStream(name))
+                    rotationCursors[step]=new Cursor(stream,true);
+            }
+            return rotationCursors[step];
+        }
+
+        void SetRotationCursor(Rect r,Point p)
+        {
+            double w=r.Width/2,h=r.Height/2;
+            double x=p.X-r.Left-w,y=p.Y-r.Top-h;
+            if((x==0 && y==0) || w<=0 || h<=0) return;
+            // Normalize to the frame, extending all edges equally up to the pointer.
+            // This keeps corners diagonal even on very wide or tall crops.
+            double margin=Math.Max(0,Math.Max(Math.Abs(x)-w,Math.Abs(y)-h));
+            double angle=Math.Atan2(y/(h+margin),x/(w+margin));
+            // Screen angles increase clockwise. The unrotated arrow is at the top right.
+            int step=1+(int)Math.Round(angle*4/Math.PI);
+            surface.Cursor=CropRotateCursor((step+8)%8);
+        }
 
         Rect cropArea;
         Crop dragCrop;
@@ -124,7 +144,7 @@ namespace RawDesk
                     handleX==handleY?Cursors.SizeNWSE:Cursors.SizeNESW;
                 return CropTool.Resize;
             }
-            surface.Cursor=CropRotateCursor.Value; return CropTool.Rotate;
+            SetRotationCursor(r,p); return CropTool.Rotate;
         }
         void CropDown(object sender,MouseButtonEventArgs e)
         {
@@ -151,7 +171,9 @@ namespace RawDesk
             else if(dragTool==CropTool.Rotate)
             {
                 var center=new Point(surface.ActualWidth/2,surface.ActualHeight/2);
-                ChangeAngle(dragCrop.Angle+Vector.AngleBetween(dragStart-center,p-center)); return;
+                ChangeAngle(dragCrop.Angle+Vector.AngleBetween(dragStart-center,p-center));
+                SetRotationCursor(CropRect(),p);
+                return;
             }
             DrawCrop();
         }

@@ -98,7 +98,11 @@ namespace RawDesk
                 DisplayInfo();
             }
             current=target;
-            if(changed || target==null) { revision++; LoadFrameSettings(target,null); }
+            if(changed || target==null)
+            {
+                revision++; ReadFileSettings();
+                if(edit) OpenFrameEditor();
+            }
             if(current!=null)
             {
                 State.LastFile=current.Name;
@@ -133,7 +137,7 @@ namespace RawDesk
             if(f!=current) return;
             bool fresh=local!=data;
             local=data;
-            if(readingSettings) LoadFrameSettings(f,data);
+            if(readingSettings) { ReadFileSettings(); if(edit) Sync(); }
             if(fresh && data.CropError!=null) Note(L.T("Кадрирование недоступно. ")+data.CropError);
             UpdateCropButton();
             DisplayInfo();

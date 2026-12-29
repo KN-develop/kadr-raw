@@ -416,7 +416,7 @@
          </StackPanel>
         </Button>
         <CheckBox x:Name="AutoProof" Content="Автопредпросмотр" Margin="2,0,0,0" Focusable="False"
-                  ToolTip="Обновлять предпросмотр через USB после правок и применения рецепта. Банки камеры не меняются."/>
+                  ToolTip="Обновлять предпросмотр через USB после правок, при применении рецепта и при возврате к отредактированному RAF. Банки камеры не меняются."/>
        </DockPanel>
        <DockPanel Margin="0,0,0,8">
         <Button x:Name="Batch" DockPanel.Dock="Right" Margin="7,0,0,0" Content="По фильтру" Padding="10,6" ToolTip="Проявить все RAF, показанные в ленте"/>

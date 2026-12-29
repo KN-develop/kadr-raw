@@ -19,7 +19,7 @@ namespace RawDesk
     {
         readonly AutoResetEvent resume=new AutoResetEvent(false);
         readonly ConcurrentQueue<int> profiles=new ConcurrentQueue<int>();
-        readonly byte[] raf=PreviewTests.Raf(PreviewTests.Jpeg(1)), output=PreviewTests.Jpeg(6);
+        readonly byte[] raf=PreviewTests.Raf(PreviewTests.Jpeg(1)), output=PreviewTests.Jpeg(6,6240,4160);
         int opens;
         volatile bool disconnected;
         string exportFolder;
@@ -27,6 +27,7 @@ namespace RawDesk
         Image picture;
         Button connect;
         int Width { get { return picture.Source==null ? 0 : ((BitmapSource)picture.Source).PixelWidth; } }
+        bool FullProof { get { return Width==4160 && ((BitmapSource)picture.Source).PixelHeight==6240; } }
 
         static void Require(bool ok,string reason)
         {
@@ -55,7 +56,7 @@ namespace RawDesk
         {
             var before=picture.Source;
             resume.Set();
-            TestSuite.Wait(()=>connect.IsEnabled && Width==64 && picture.Source!=before,"Missing new camera proof");
+            TestSuite.Wait(()=>connect.IsEnabled && FullProof && picture.Source!=before,"Missing full-resolution camera proof");
         }
         void Space(bool down)
         {
@@ -84,7 +85,7 @@ namespace RawDesk
                 "Incoming proof interrupted comparison");
             sameView();
             Space(false);
-            Require(Width==64 && picture.Source!=before && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
+            Require(FullProof && picture.Source!=before && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
                 "Space release did not restore the latest proof");
             sameView();
             stage.Width=stage.Height=double.NaN;
@@ -111,7 +112,7 @@ namespace RawDesk
         }
         void NoProof(int expected)
         {
-            TestSuite.Wait(()=>connect.IsEnabled && Width==96,"Original RAF preview missing");
+            TestSuite.Wait(()=>connect.IsEnabled && Width==96,"Original preview missing");
             TestSuite.Pump(450);
             Require(Width==96 && opens==expected && profiles.IsEmpty,"Unexpected proof after cancellation or navigation");
         }
@@ -158,12 +159,14 @@ namespace RawDesk
             BankColors(banks,0,"after proof reset");
             Require(Width==96 && shell.Active.Red==2,"Reset changed the recipe or kept the proof");
             Click(banks[0]); BankColors(banks,1,"after reselecting C1");
-            Click("Next"); BankColors(banks,0,"on another RAF");
+            auto.IsChecked=true;
+            Click("Next"); NoProof(1); BankColors(banks,0,"on an untouched RAF");
+            auto.IsChecked=false;
             Require(workspace.Banks[0].Red==2 && shell.Active.Red==Recipe.Shot,"C1 lost or applied to another RAF");
             Click(banks[0]); BankColors(banks,1,"after choosing the same bank on another RAF");
             Require(shell.Active.Red==2,"Explicit C1 selection did not restore local settings");
-            Click("Prev"); BankColors(banks,0,"on returning to the first RAF");
-            Require(workspace.Banks[0].Red==2 && shell.Active.Red==Recipe.Shot,"Returning to first RAF retained C1");
+            Click("Prev"); NoProof(1); BankColors(banks,0,"on returning to the first RAF");
+            Require(shell.Active.Red==2 && shell.Active!=workspace.Banks[0],"Did not restore a private copy of C1 with auto off");
             Click(banks[0]);
 
             auto.IsChecked=true;
@@ -190,51 +193,60 @@ namespace RawDesk
             shell.SetPair(8,-6); auto.IsChecked=false;
             TestSuite.Pump(450);
             Require(!workspace.AutoProof && opens==4 && picture.Source==latest,"Disabling auto left a request pending");
-            auto.IsChecked=true; Click("Next"); NoProof(4);
+            auto.IsChecked=true; Click("Next"); Upload(5,2);
+            Click("Cull"); Click("Convert"); Finish();
+            Click("Cull"); Click("Convert"); TestSuite.Pump(450);
+            Require(opens==5 && FullProof,"Mode switch repeated an in-flight or finished proof");
             BankColors(banks,0,"after navigation with auto proof");
-            Require(workspace.Banks[0].Red==8 && shell.Active.Red==Recipe.Shot,"Auto proof leaked C1 to the next RAF");
-            Click(banks[1]); Upload(5,-4); Finish();
+            Require(workspace.Banks[0].Red==8 && shell.Active.Red==2,"Later C1 edits changed the second RAF's saved settings");
+            Click(banks[1]); Upload(6,-4); Finish();
             BankColors(banks,2,"after automatic proof");
-            shell.SetPair(-3,2); Upload(6,-3);
+            shell.SetPair(-3,2); Upload(7,-3);
             shell.SetPair(-2,2);
-            Click("ResetProof"); resume.Set(); NoProof(6);
+            Click("ResetProof"); resume.Set(); NoProof(7);
             BankColors(banks,0,"after resetting during USB");
             Require(shell.Active.Red==-2,"Proof reset changed the current recipe during USB");
 
-            Click(banks[1]); Click("Proof"); Upload(7,-2);
+            Click(banks[1]); Click("Proof"); Upload(8,-2);
             BankColors(banks,2,"while USB is busy");
             Click("Prev"); BankColors(banks,0,"after leaving during USB");
-            Require(workspace.Banks[1].Red==-2 && shell.Active.Red==Recipe.Shot,"C2 lost or applied to another RAF during USB");
+            Require(workspace.Banks[1].Red==-2 && shell.Active.Red==8,"Wrong settings after leaving during USB");
             Click("Next"); BankColors(banks,0,"on returning before USB finishes");
-            resume.Set(); NoProof(7);
+            TestSuite.Pump(450);
+            Require(opens==8 && Width==96 && shell.Active.Red==-2,"Missing restored settings or parallel proof during USB");
+            resume.Set(); Upload(9,-2);
             BankColors(banks,0,"after obsolete USB completion");
-            Require(shell.Active.Red==Recipe.Shot,"Obsolete USB completion restored C2");
-            Click("Next"); NoProof(7);
+            Require(Width==96,"Obsolete USB completion displayed the old proof");
+            Finish();
+            shell.SetPair(-1,2); // Leave immediately, before the next automatic proof.
+            Click("Next"); NoProof(9);
             BankColors(banks,0,"on JPEG");
             Require(!shell.Q<Button>("Proof").IsEnabled,"Proof enabled on JPEG");
             Require(Store.Read<Workspace>(Store.Settings).AutoProof,"Auto proof setting not saved");
-            Click("Prev");
+            Click("Cull"); Click("Prev"); NoProof(9);
+            Click("Convert"); Upload(10,-1); Finish();
+            Click("ResetProof");
             var camera=Enumerable.Range(1,7).Select(n=>new Recipe {Name="Film "+n,WB=2,Red=n,Blue=-n}).ToArray();
             shell.AcceptCamera(camera);
-            NoProof(7); // A USB refresh is not a request to apply a recipe.
+            NoProof(10); // A USB refresh is not a request to apply a recipe.
             BankColors(banks,0,"after reading camera banks");
-            Require(workspace.Banks[1].Red==-2 && shell.Active.Red==Recipe.Shot,"Camera refresh lost C2 or replaced the RAF recipe");
+            Require(workspace.Banks[1].Red==-2 && shell.Active.Red==-1,"Private RAF edit leaked into C2 or was lost on camera refresh");
             var panes=shell.Q<StackPanel>("EditPane").Children.OfType<DockPanel>().ToArray();
             var actions=panes.SelectMany(p=>p.Children.OfType<Button>()).ToArray();
             panes.SelectMany(p=>p.Children.OfType<ComboBox>()).Single(b=>b.Name=="CameraList").SelectedIndex=2;
-            Click(actions.Single(b=>b.Name=="ApplyCamera")); Upload(8,3); Finish();
+            Click(actions.Single(b=>b.Name=="ApplyCamera")); Upload(11,3); Finish();
             BankColors(banks,3,"after explicitly applying camera C3");
-            Click(actions.Single(b=>b.Content as string=="Загрузить")); Upload(9,9); Finish();
+            Click(actions.Single(b=>b.Content as string=="Загрузить")); Upload(12,9); Finish();
             Require(shell.Active.Red==9 && shell.State.Camera[2].Red==3,"Local preset modified the camera snapshot");
             var last=picture.Source;
             disconnected=true;
             shell.SetPair(1,1);
-            TestSuite.Wait(()=>opens==10 && connect.IsEnabled && shell.Q<TextBlock>("Status").Text.Contains("USB disconnected"),
+            TestSuite.Wait(()=>opens==13 && connect.IsEnabled && shell.Q<TextBlock>("Status").Text.Contains("USB disconnected"),
                 "Missing non-modal auto preview error");
             Require(picture.Source==last,"Failure discarded the prior proof");
             disconnected=false;
-            shell.SetPair(2,1); Upload(11,2); Finish();
-            shell.SetPair(3,1); Upload(12,3);
+            shell.SetPair(2,1); Upload(14,2); Finish();
+            shell.SetPair(3,1); Upload(15,3);
             var retained=picture.Source;
             auto.IsChecked=false;
             resume.Set();
@@ -247,13 +259,13 @@ namespace RawDesk
             var strip=shell.Q<ListBox>("Strip");
             TestSuite.Wait(()=>connect.IsEnabled && Width==2560 && ((Frame)strip.SelectedItem).Name=="DSCF0002_1.jpg",
                 "Full export did not select the new JPEG");
-            Require(opens==13 && File.ReadAllBytes(Path.Combine(roll,"DSCF0002.JPG")).SequenceEqual(PreviewTests.Jpeg(1))
+            Require(opens==16 && File.ReadAllBytes(Path.Combine(roll,"DSCF0002.JPG")).SequenceEqual(PreviewTests.Jpeg(1))
                 && File.ReadAllBytes(Path.Combine(roll,"DSCF0002.RAF")).SequenceEqual(raf),"Overwritten paired file");
             Require(!shell.Q<Button>("ResetProof").IsVisible && !shell.Q<Button>("Proof").IsEnabled,
                 "Exported JPEG retained proof controls");
-            Click("ReturnRaw"); NoProof(13);
+            Click("ReturnRaw"); NoProof(16);
             BankColors(banks,0,"after returning from an exported JPEG");
-            Require(shell.Active.Red==Recipe.Shot,"Returning from export retained the JPEG recipe");
+            Require(shell.Active.Name=="Test preset" && shell.Active.Red==3,"Returning from export lost the RAF's edited preset");
         }
 
         internal static void Check()
@@ -265,7 +277,7 @@ namespace RawDesk
             try
             {
                 tests.Run(Directory.CreateDirectory(Path.Combine(root,"roll")).FullName);
-                Console.WriteLine("Proof OK: manual, reset, auto, debounce, latest settings, bank and preset, navigation, USB recovery, export.");
+                Console.WriteLine("Proof OK: manual, reset, auto, debounce, per-RAF settings, bank and preset, navigation, USB recovery, export.");
             }
             finally
             {

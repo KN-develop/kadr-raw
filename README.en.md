@@ -1,4 +1,4 @@
-# Kadr RAW 0.9.1 · Windows x64
+# Kadr RAW 0.9.2 · Windows x64
 
 **Made by photographers, for photographers.**
 
@@ -105,9 +105,11 @@ After moving a file, the app tells you where it went. In the Windows Recycle Bin
 
 ## Settings for the current photo
 
-When you open a photo or switch to another one, the app deselects C1–C7 and reads the settings from the selected file's metadata. The filename appears below the bank buttons. Missing or unrecognized settings default to **As shot**. Exposure compensation for development starts at 0 EV because the RAW file already reflects the exposure used when shooting.
+In **Develop**, the app automatically saves the latest settings for each RAF file, including manual edits, a loaded recipe, or settings from a selected PC bank (C1–C7). They return as soon as you reopen the photo, even after restarting the app. Click **Save as…** if you want to add the recipe to your library.
 
-You can edit a photo and load local recipes without selecting a bank. To keep your settings before moving on, click **Save as…**. When you return to the photo, the app shows the original file settings again. Click **Restore settings from file** to restore them without switching photos. To work with a bank, click C1–C7. To apply the same bank to the next photo, click its button again.
+Switching photos clears the bank selection. Each RAF file keeps its own copy of the settings. Changing the bank or recipe on another photo leaves the first photo’s edits intact.
+
+Click **Restore settings from file** to clear the saved edits for the current RAF file. For photos without edits, the app reads the settings from the file’s metadata. Missing or unrecognized settings default to **As shot**. Exposure compensation for development starts at 0 EV because the RAW file already reflects the exposure used when shooting.
 
 ## Crop
 
@@ -157,7 +159,7 @@ The first time you open **Develop**, the app tries to read the C1–C7 names and
 
 1. Select a named bank and click **Apply on PC**. The app copies its settings to the PC bank with the same number. It uses the camera's active R/B pair and keeps local shifts for the other modes. Use the C1–C7 buttons to switch quickly between working copies.
 2. Click **Save as…** or press Ctrl+S to create a named recipe on your computer. Saving on the PC and developing photos leave the camera's shooting banks unchanged.
-3. To transfer settings to the camera, select a PC bank from C1 to C7 and click **Write to camera…**. Check the destination bank number and name. A new name can contain up to 25 printable ASCII characters, including Latin letters, digits, and spaces.
+3. To write a library recipe to the camera, wait for **Read via USB**. First select C1–C7 under **PC banks**. Then choose the recipe under **My recipes** and click **Load**. Check the recipe name below the C1–C7 buttons. Click **Write to camera…**, choose the camera bank whose settings you want to replace, and check the name. A new name can contain up to 25 printable ASCII characters, including Latin letters, digits, and spaces.
 4. By default, the camera receives the active WB mode and one R/B pair, plus the temperature in Kelvin mode. The other shifts on the camera stay intact. To transfer all shifts along with the bank name and other settings, select **All 14 WB pairs and temperature** and click **Read and compare**. This option uses the experimental feature described below.
 5. Click **Write to C… and verify** to confirm. Before writing, the app backs up the available settings in `data\backups`. With the default option, the backup includes only the active WB pair. If the camera bank has changed since the last read, the app cancels the write. After writing, it reads the settings back, checks them, and tries to restore changed fields if an error occurs.
 
@@ -185,10 +187,10 @@ Before writing each bank, the app checks it against the values in the comparison
 
 Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure compensation in 1/3 EV steps from −2 to +3 EV. Examples include −2/3, +1/3, and +1 2/3 EV. Previously saved values remain compatible.
 
-- Click **Preview** or press **Shift+Enter** to develop a preview of the current RAF file using the camera. As you make further edits, the last result stays on screen with the message “Settings changed.” To preview a photo in a mixed selection, make a RAF file the current photo.
+- Click **Preview** or press **Shift+Enter** to develop a preview of the current RAF file using the camera. Both manual and automatic previews use the same full-resolution Fine JPEG as export. The app applies the crop on screen and deletes the temporary JPEG after loading it. As you make further edits, the last result stays on screen with the message “Settings changed.” To preview a photo in a mixed selection, make a RAF file the current photo.
 - Hold **Space** to see the embedded RAF preview at the same zoom level and position. If a new automatic preview arrives while you hold Space, the app keeps it in memory. Release Space to see the latest available result.
 - The **Histogram** on the left shows the RGB distribution of the visible image and updates as you compare versions. In both **Cull** and **Develop**, hover over the photo to see a white dot on the histogram. It shows the brightness of the pixel under the pointer, with darker pixels on the left and brighter ones on the right. Below the histogram are the original photo's focal length, aperture, shutter speed, ISO, camera, lens, dimensions, and date. Click the arrow next to the heading to collapse or expand the panel. The app remembers its state.
-- Enable **Auto preview** using the checkbox above the preview button. It is off by default. When you turn it on, the camera develops the current RAF file and updates the result whenever you change a setting, choose a PC bank, or apply a recipe. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The previous result stays visible until the new one is ready. The app discards outdated results.
+- **Auto preview** is off by default. Select the checkbox above the preview button to have the camera develop the current RAF file. The camera updates the preview when you change a setting, choose a PC bank, or apply a recipe. When you return to a RAF file with saved edits in **Develop**, the camera automatically generates a fresh preview. Switching to an unedited photo shows its embedded preview. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The previous result stays visible until the new one is ready. The app discards outdated results.
 - Click **Reset preview** above the photo to return to the embedded RAF preview while keeping your settings. Resetting the preview or switching photos prevents a pending result from appearing. Any USB transfer already in progress finishes normally. Clearing the checkbox stops automatic updates and leaves the last displayed result on screen.
 
 ## Developing photos over USB
@@ -220,6 +222,7 @@ Files and folders appear in `data` as you use the app.
 - `presets.json` stores your recipe library and folder structure. The app creates this file when you save or import recipes or migrate an existing library. Browsing photos and changing panel settings leave it untouched.
 - `workspace.json.bak` and `presets.json.bak` hold the previous saved versions of the corresponding files.
 - `labels` stores color labels by folder path and filename. Original photo metadata stays unchanged. Labels do not automatically follow files when you move or rename them.
+- `edits` stores the latest development settings for each edited RAF file. The app restores them when the full path, file size, and modification date match.
 - `crops` holds crop settings for individual RAF files.
 - `backups` holds camera bank backups. The default folder for exporting recipes is `exports`.
 - `proof` holds temporary preview JPEGs. The app deletes its copy after reading it successfully. Finished JPEGs go alongside the RAF files or in the folder you choose.
@@ -235,7 +238,7 @@ If you installed for your account only, you can select the data to remove. Both 
 - **Delete application settings** removes `data\workspace.json` and `workspace.json.bak`, including the C1–C7 working banks on your PC.
 - **Delete saved recipes (presets)** removes `data\presets.json` and `presets.json.bak`. Selecting it warns you that deletion cannot be undone. Choose **No, keep recipes** or close the warning to uncheck the box. Even after **Yes, delete**, the files stay in place until you confirm the uninstall.
 
-Photos, labels, crops, exported recipes, camera bank backups, and older archives such as `workspace.v1.json` are always kept. You can remove the portable ZIP version manually and keep its `data` folder.
+Photos, labels, individual RAF edits, crops, exported recipes, camera bank backups, and older archives such as `workspace.v1.json` are always kept. You can remove the portable ZIP version manually and keep its `data` folder.
 
 ## Building and testing
 

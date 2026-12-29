@@ -13,6 +13,7 @@ namespace RawDesk
         sealed class ProofRun
         {
             public bool Automatic, Discard;
+            public int Revision;
         }
         ProofRun runningProof;
         int proofRevision;
@@ -55,17 +56,18 @@ namespace RawDesk
                 if(State.AutoProof) RequestProof(true);
             };
         }
-        void SettingsChanged(bool fromEditor=true)
-        {
-            revision++;
-            if(fromEditor) QueueProof();
-            else UpdateProofBadge();
-        }
         void QueueProof()
         {
             proofDelay.Stop();
             if(State.AutoProof && edit && current!=null && current.IsRaf) proofDelay.Start();
             UpdateProofBadge();
+        }
+        void QueueRestoredProof()
+        {
+            // Switching modes can retain a finished proof or a live transfer.
+            if(!State.AutoProof || (proof!=null && proofRevision==revision) ||
+                (runningProof!=null && !runningProof.Discard && runningProof.Revision==revision)) return;
+            QueueProof();
         }
         void CancelQueuedProof()
         {
@@ -75,6 +77,7 @@ namespace RawDesk
         void ClearProof()
         {
             if(runningProof!=null) runningProof.Discard=true;
+            if(proof!=null) cropCache.Remove(proof);
             comparing=false; proof=null; proofHistogram=null;
             CancelQueuedProof();
         }
@@ -98,8 +101,7 @@ namespace RawDesk
             proofDelay.Stop();
             var frame=current;
             var recipe=DevelopmentSettings();
-            int version=revision;
-            var run=runningProof=new ProofRun { Automatic=automatic };
+            var run=runningProof=new ProofRun { Automatic=automatic, Revision=revision };
             Busy(true,false);
             UpdateProofBadge();
             B("Proof").Content=L.T("Обработка…");
@@ -125,8 +127,9 @@ namespace RawDesk
                         finally { File.Delete(path); }
                     }
                 });
-                if(run.Discard || current!=frame || version!=revision) return;
-                proof=result.Image; proofHistogram=result.Histogram; proofRevision=version; RefreshImage();
+                if(run.Discard || current!=frame || run.Revision!=revision) return;
+                if(proof!=null) cropCache.Remove(proof);
+                proof=result.Image; proofHistogram=result.Histogram; proofRevision=run.Revision; RefreshImage();
                 if(limited!="") Note(limited);
             }
             catch(OperationCanceledException) { SetUsbModel(null); }

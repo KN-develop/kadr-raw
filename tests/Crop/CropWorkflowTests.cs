@@ -75,20 +75,29 @@ namespace RawDesk
         static void CheckCursors(Shell shell)
         {
             var surface=shell.Q<Canvas>("CropSurface");
-            double left=Canvas.GetLeft(shell.Q<Image>("CropPicture")),y=surface.ActualHeight/2;
-            var outside=new Point(left-15,y);
-            shell.CropMove(outside);
-            Require(surface.Cursor==Shell.CropRotateCursor.Value,"Missing rotation cursor outside the frame");
+            var picture=shell.Q<Image>("CropPicture");
+            double left=Canvas.GetLeft(picture),top=Canvas.GetTop(picture);
+            double x=surface.ActualWidth/2,y=surface.ActualHeight/2;
+            double l=left-15,r=left+picture.Width+15,t=top-15,b=top+picture.Height+15;
+            var positions=new[] {
+                new Point(r,t),new Point(r,y),new Point(r,b),new Point(x,b),
+                new Point(l,b),new Point(l,y),new Point(l,t),new Point(x,t)
+            };
+            for(int step=0;step<positions.Length;step++)
+            {
+                shell.CropMove(positions[step]);
+                Require(surface.Cursor==Shell.CropRotateCursor(step),"Wrong rotation cursor at "+step*45+" degrees");
+            }
             shell.CropMove(new Point(left-5,y));
             Require(surface.Cursor==Cursors.SizeWE,"Rotation cursor overlaps the resize handle");
-            shell.CropMove(new Point(surface.ActualWidth/2,y));
+            shell.CropMove(new Point(x,y));
             Require(surface.Cursor==Cursors.SizeAll,"Missing move cursor inside the frame");
             Click(shell,"CropStraighten");
-            shell.CropMove(outside);
+            shell.CropMove(positions[5]);
             Require(surface.Cursor==Cursors.Cross,"Straightening must keep the crosshair outside the frame");
             Click(shell,"CropStraighten");
-            shell.CropMove(outside);
-            Require(surface.Cursor==Shell.CropRotateCursor.Value,"Rotation cursor did not return");
+            shell.CropMove(positions[5]);
+            Require(surface.Cursor==Shell.CropRotateCursor(5),"Rotation cursor did not return");
         }
 
         static void ExportBoth(Shell shell,string roll)
