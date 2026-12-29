@@ -113,15 +113,8 @@ namespace RawDesk
             }
         }
 
-        void Exercise()
+        void OpenEditor()
         {
-            for(int n=1;n<=7;n++)
-            {
-                camera.Values[n][0xD19C]=4000+n*100;
-                for(int i=0;i<Recipe.Modes.Length;i++)
-                    camera.Pairs[n][Recipe.Modes[i]]=new[]{(n+i)%19-9,(n+3*i)%19-9};
-            }
-            state.Banks[0]=new Recipe {Name="PC recipe",Film=11,WB=4,Red=4,Blue=-5};
             shell=new Shell(state,()=>camera);
             var win=shell.Win;
             win.ShowInTaskbar=false; win.ShowActivated=false;
@@ -131,6 +124,88 @@ namespace RawDesk
             editor=shell.Q<StackPanel>("EditPane");
             connect=shell.Q<Button>("Connect");
             Click(shell.Q<Button>("Convert"));
+        }
+
+        void DirectLibrary()
+        {
+            var preset=new Recipe {Name="Вечер",Folder="Плёнка",Film=11,WB=4,Red=7,Blue=-5,Kelvin=4900};
+            preset.Pair(2).R=-8;
+            state.Presets.Add(new Recipe {Name="Вечер",Film=1});
+            state.Presets.Add(preset);
+            OpenEditor();
+            var frame=Store.Encode(shell.Active);
+            var banks=Store.Encode(state.Banks);
+            var library=Store.Encode(state.Presets);
+            var writePreset=Find<Button>(editor,"WritePreset");
+            Check(!Find<Button>(editor,"SaveCamera").IsEnabled && state.Camera==null,"unexpected working bank");
+            // The picker must use the highlighted leaf, including on the first USB read.
+            Drive(Find<Button>(editor,"BrowsePresets"),picker=>
+            {
+                var search=Find<TextBox>(picker,"PresetSearch");
+                var send=Find<Button>(picker,"WriteSelectedPreset");
+                search.Text="unmatched";
+                Check(!send.IsEnabled,"empty search kept a stale recipe");
+                search.Text=preset.Folder;
+                TestSuite.CaptureDialog(picker,"recipe-picker");
+                Click(send);
+            },write=>
+            {
+                Check(Find<TextBlock>(write,"WriteSource").Text.Contains(preset.DisplayPath),"wrong recipe source");
+                var slots=Find<ComboBox>(write,"WriteDestination");
+                Check(slots.Items.Count==7,"missing destination banks");
+                slots.SelectedIndex=2;
+                var name=Find<TextBox>(write,"WriteName");
+                Check(name.Text=="Third","unsupported name should preserve the target bank name");
+                TestSuite.CaptureDialog(write,"recipe-to-camera");
+                name.Text="Тест";
+                Check(!Find<Button>(write,"CommitBank").IsEnabled,"invalid name allowed");
+                write.Close();
+            });
+            Check(camera.Reads>0 && camera.Writes.Count==0 && Store.Encode(state.Banks)==banks,
+                "first read or cancellation changed banks");
+            Drive(writePreset,write=>
+            {
+                Find<ComboBox>(write,"WriteDestination").SelectedIndex=2;
+                Find<TextBox>(write,"WriteName").Text="Sunset";
+                Click(Find<Button>(write,"CommitBank"));
+            });
+            Check(camera.Names[3]=="Sunset" && camera.Values[3][0xD192]==preset.Film &&
+                camera.Pairs[3][4][0]==7 && camera.Pairs[3][2][0]==-3 && state.Camera[2].Name=="Sunset",
+                "wrong bank, recipe or inactive pair on direct write");
+            Check(state.Active==0 && Store.Encode(shell.Active)==frame && Store.Encode(state.Banks)==banks &&
+                Store.Encode(state.Presets)==library && !state.BankEdited.Any(x=>x),"direct write changed PC state");
+            var backup=Store.Import(Directory.GetFiles(Path.Combine(Store.Root,"backups"),"*-C3.kadr").Single());
+            Check(backup.Name=="Third","wrong backup for direct write");
+            // An active, unedited PC bank must not become the source or be overwritten.
+            shell.Switch(0);
+            Drive(writePreset,write=>
+            {
+                Find<ComboBox>(write,"WriteDestination").SelectedIndex=0;
+                Find<TextBox>(write,"WriteName").Text="Evening";
+                var full=Find<CheckBox>(write,"IncludeMatrix");
+                full.IsChecked=true; full.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                Click(Find<Button>(write,"CommitBank"));
+            },preview=>
+            {
+                Check(preview.Name=="MatrixPreview" && camera.Names[1]=="First","missing comparison");
+                Click(Find<Button>(preview,"ConfirmTransfer"));
+            });
+            CheckBalance(1,preset);
+            Check(camera.Names[1]=="Evening" && camera.Values[1][0xD192]==preset.Film &&
+                Store.Encode(state.Banks)==banks && Store.Encode(state.Presets)==library && state.Active==0,
+                "full library write used or replaced the working bank");
+        }
+
+        void Exercise()
+        {
+            for(int n=1;n<=7;n++)
+            {
+                camera.Values[n][0xD19C]=4000+n*100;
+                for(int i=0;i<Recipe.Modes.Length;i++)
+                    camera.Pairs[n][Recipe.Modes[i]]=new[]{(n+i)%19-9,(n+3*i)%19-9};
+            }
+            state.Banks[0]=new Recipe {Name="PC recipe",Film=11,WB=4,Red=4,Blue=-5};
+            OpenEditor();
             Refresh();
             shell.Active.WB=2;
             shell.SetPair(4,-9);
@@ -194,7 +269,11 @@ namespace RawDesk
             try
             {
                 test.Exercise();
-                Console.WriteLine("WB sync UI OK: cancel, 98 pairs, quick refresh, WB-only and full recipe writes.");
+                test.shell.Win.Close();
+                Store.Root=dir.CreateSubdirectory("library").FullName;
+                test=new MatrixSyncUiTests();
+                test.DirectLibrary();
+                Console.WriteLine("WB sync UI OK: cancel, 98 pairs, quick refresh, working banks and direct library writes.");
             }
             finally
             {

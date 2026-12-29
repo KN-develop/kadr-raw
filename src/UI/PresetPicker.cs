@@ -87,17 +87,24 @@ namespace RawDesk
         void BrowsePresets()
         {
             var p=new DockPanel{Margin=new Thickness(18)};
-            var w=Dialog(L.T("Мои рецепты"),p,500);
+            var w=Dialog(L.T("Мои рецепты"),p,536);
             w.SizeToContent=SizeToContent.Manual;
             w.Height=Math.Min(638,SystemParameters.WorkArea.Height*.94);
-            var search=new TextBox{Height=32};
+            var search=new TextBox{Name="PresetSearch",Height=32};
             Dock(p,Field(L.T("Поиск"),search,56),System.Windows.Controls.Dock.Top);
             var tree=LibraryTree();
+            tree.Name="PresetTree";
             var buttons=new DockPanel();
             var cancel=Btn(L.T("Отмена"),()=>w.Close()); cancel.IsCancel=true; Dock(buttons,cancel,System.Windows.Controls.Dock.Right);
-            bool apply=false;
+            bool apply=false,write=false;
             var choose=Btn(L.T("Выбрать"),delegate { w.DialogResult=true; },L.T("Выбрать рецепт без применения к кадру или банку"));
             choose.Margin=new Thickness(8,0,8,0); Dock(buttons,choose,System.Windows.Controls.Dock.Right);
+            var send=Btn(L.T("Записать в камеру…"),delegate { write=true; w.DialogResult=true; },
+                L.T("Записать выбранный рецепт прямо в один из банков C1–C7"));
+            send.Name="WriteSelectedPreset";
+            var sendHost=new Border {Child=send,Margin=new Thickness(8,0,0,0)};
+            sendHost.SetBinding(UIElement.IsEnabledProperty,new System.Windows.Data.Binding("IsEnabled"){Source=writePreset});
+            Dock(buttons,sendHost,System.Windows.Controls.Dock.Right);
             var loadNow=Btn(L.T("Загрузить"),delegate { apply=true; w.DialogResult=true; });
             loadNow.Style=(Style)Win.FindResource("accent"); loadNow.IsDefault=true;
             buttons.Children.Add(loadNow); Dock(p,buttons,System.Windows.Controls.Dock.Bottom);
@@ -122,7 +129,7 @@ namespace RawDesk
                 notes.Text=target==null ? null : target.Notes;
                 notes.ToolTip=notes.Text;
                 notes.Visibility=string.IsNullOrWhiteSpace(notes.Text) ? Visibility.Collapsed : Visibility.Visible;
-                choose.IsEnabled=loadNow.IsEnabled=target!=null;
+                choose.IsEnabled=loadNow.IsEnabled=send.IsEnabled=target!=null;
             };
             tree.MouseDoubleClick+=delegate(object sender,MouseButtonEventArgs e)
             {
@@ -132,7 +139,12 @@ namespace RawDesk
             Action filter=delegate
             {
                 var item=FillPresetTree(tree,selectedPreset,search.Text.Trim(),false);
-                if(item==null) {path.Text=L.T("Ничего не найдено"); path.ToolTip=null; return;}
+                if(item==null)
+                {
+                    target=null;
+                    choose.IsEnabled=loadNow.IsEnabled=send.IsEnabled=false;
+                    path.Text=L.T("Ничего не найдено"); path.ToolTip=null; return;
+                }
                 item.IsSelected=true;
                 item.BringIntoView();
             };
@@ -140,7 +152,8 @@ namespace RawDesk
             w.ContentRendered+=delegate {filter();search.Focus();};
             if(w.ShowDialog()!=true || target==null) return;
             RefreshSaved(target);
-            if(apply) LoadNamed();
+            if(write) SaveToBody(target);
+            else if(apply) LoadNamed();
         }
 
         Recipe EditPresetPath(Recipe source,bool move)

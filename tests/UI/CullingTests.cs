@@ -236,7 +236,7 @@ namespace RawDesk
                 shell.Undo();
                 Check(list.Items.Count==2 && list.SelectedItem==a && a.Label==0,"Undo resurrected deleted frame");
                 File.WriteAllBytes(jpeg,data);
-                shell.IncludeResults(new[]{a},new[]{jpeg},true);
+                shell.IncludeResults(new[]{a},new[]{jpeg});
                 Check(((Frame)list.Items[1]).Label==0,"Stale label");
                 Delete(shell,true,true);
                 Check(list.Items.Count==2 && !File.Exists(raw) && File.Exists(jpeg) &&

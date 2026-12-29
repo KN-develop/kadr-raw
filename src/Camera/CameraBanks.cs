@@ -21,9 +21,14 @@ namespace RawDesk
         static readonly int[] Noise={0x8000,0x7000,0x4000,0x3000,0x2000,0x1000,0,0x6000,0x5000};
         static readonly Encoding Utf16=new UnicodeEncoding(false,false,true);
 
+        internal static bool ValidName(string name)
+        {
+            return !string.IsNullOrWhiteSpace(name) && name.Length<=25 && name.All(c=>c>=' ' && c<='~');
+        }
+
         public static void ValidateName(string name)
         {
-            if(string.IsNullOrWhiteSpace(name) || name.Length>25 || name.Any(c=>c<' ' || c>'~'))
+            if(!ValidName(name))
                 throw new InvalidDataException(L.T("Для имени в камере используйте 1–25 печатных символов ASCII (латиница, цифры, пробелы, знаки)."));
         }
 

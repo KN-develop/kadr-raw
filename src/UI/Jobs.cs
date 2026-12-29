@@ -67,13 +67,12 @@ namespace RawDesk
             if(!visible.Contains(raw)) Filter(-1);
             Select(visible.IndexOf(raw));
         }
-        // Insert completed results without rescanning the folder or losing pending label edits.
-        internal void IncludeResults(Frame[] input,string[] output,bool jump)
+        // Keep the selection at completion, even if the user moved on during export.
+        internal void IncludeResults(Frame[] input,string[] output)
         {
             if(output.Length==0 || !frames.Contains(input[0])) return;
             var selection=SelectedFrames();
             var byPath=frames.ToDictionary(f=>f.FilePath,StringComparer.OrdinalIgnoreCase);
-            Frame target=null;
             bool changed=false;
             for(int i=0;i<output.Length;i++)
             {
@@ -89,12 +88,10 @@ namespace RawDesk
                 }
                 originByJpeg[jpeg]=input[i];
                 changed=true;
-                if(jump && current==input[0] && selection.Length==1 && edit)
-                { target=jpeg; selection=null; ClearFilters(); }
             }
             if(!changed) return;
             frames=Frame.Ordered(byPath.Values,originByJpeg).ToList();
-            Rebind(target==null?-1:frames.IndexOf(target),selection);
+            Rebind(-1,selection);
         }
 
         bool ConfirmSeries(string folder,int count,int skipped,Recipe recipe,bool byFilter)
@@ -184,7 +181,7 @@ namespace RawDesk
                 button.Content=previous;
                 bool stopped=stop;
                 Busy(false,false);
-                IncludeResults(input,results.ToArray(),!batch && folderRequest==jobFolder);
+                IncludeResults(input,results.ToArray());
                 if(results.Count>0)
                 {
                     string result=(stopped?L.T("Остановлено")+"  ·  ":"")+L.F("Сохранено JPEG: {0} из {1}",results.Count,input.Length);
@@ -260,11 +257,11 @@ namespace RawDesk
             line("F11  /  Esc",L.T("На весь экран  /  Вернуться"));
             p.Children.Add(SeparatorLine());
             line("Ctrl+S",L.T("Сохранить текущие настройки как рецепт с 14 парами R/B. Для вложенных папок введите путь через /."));
-            line(L.T("Мои рецепты"),L.T("Библиотека изначально пуста. Сохраните свой рецепт или нажмите «Импорт». Для поиска по папкам нажмите имя рецепта. Двойной щелчок применяет его."));
+            line(L.T("Мои рецепты"),L.T("Выберите рецепт и нажмите «Записать в камеру…». Укажите банк C1–C7 и подтвердите запись. Настройки кадра и рабочие банки ПК сохранятся."));
             line("C1–C7",L.T("Нажмите банк, чтобы применить его к кадру. Для каждого RAF программа запоминает копию рецепта со всеми правками. «Вернуть настройки из файла» удаляет эту копию."));
             line(L.T("Синхронизация ББ…"),L.T("После проверки USB сравните все 14 пар одного банка или 98 пар C1–C7. Выберите направление переноса. При чтении программа временно переключает режимы ББ."));
             line(L.T("Импорт и экспорт"),L.T("Выберите файлы .kadr или .fp1, затем нажмите «Загрузить». FP1 хранит одну пару R/B. Через меню ••• можно сохранить в .kadr выбранный рецепт или текущие настройки."));
-            line("Enter  /  Ctrl+E",L.T("Проявить выделенные RAF рядом с исходниками. «По фильтру» обрабатывает все RAF в ленте."));
+            line("Enter  /  Ctrl+E",L.T("Проявить выделенные RAF рядом с исходниками. Текущий кадр и фильтры сохранятся. «По фильтру» обрабатывает все RAF в ленте."));
             line(L.T("Пробел"),L.T("Удерживайте для сравнения с оригиналом. Стрелка слева сворачивает гистограмму и данные кадра."));
             line("Shift+Enter",L.T("Обновить предпросмотр. Кнопка «Сбросить предпросмотр» над снимком возвращает исходное изображение."));
             line(L.T("Автопредпросмотр"),L.T("Камера обновляет предпросмотр после правок, при выборе рецепта и при возврате к RAF с сохранёнными настройками."));

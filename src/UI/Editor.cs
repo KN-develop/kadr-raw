@@ -28,7 +28,7 @@ namespace RawDesk
         readonly List<Button> slots=new List<Button>();
         readonly List<Action> sync=new List<Action>();
         Recipe selectedPreset;
-        Button browsePresets;
+        Button browsePresets,writePreset;
         TextBlock presetName, presetFolder, emptyLibrary;
         DockPanel presetRow;
         TextBlock bankTitle,bankHint,wbCount;
@@ -157,6 +157,13 @@ namespace RawDesk
             labels.Children.Add(presetFolder); labels.Children.Add(presetName);
             caption.Children.Add(labels); browsePresets.Content=caption;
             presetRow.Children.Add(browsePresets); editor.Children.Add(presetRow);
+            writePreset=Btn(L.T("Записать в камеру…"),delegate
+            {
+                if(selectedPreset!=null) SaveToBody(selectedPreset);
+            },L.T("Записать выбранный рецепт прямо в один из банков C1–C7"));
+            writePreset.Name="WritePreset";
+            writePreset.Margin=new Thickness(0,7,0,0);
+            editor.Children.Add(writePreset);
             var actions=new DockPanel {Margin=new Thickness(0,7,0,0)};
             var more=Btn("•••",PresetMenu,L.T("Экспорт и управление рецептами"));
             more.Margin=new Thickness(6,0,0,0);
@@ -367,6 +374,8 @@ namespace RawDesk
             selectedPreset=selected??State.Presets.FirstOrDefault();
             emptyLibrary.Visibility=selectedPreset==null ? Visibility.Visible : Visibility.Collapsed;
             presetRow.Visibility=selectedPreset==null ? Visibility.Collapsed : Visibility.Visible;
+            writePreset.Visibility=presetRow.Visibility;
+            writePreset.IsEnabled=selectedPreset!=null && !busy;
             load.IsEnabled=browsePresets.IsEnabled=selectedPreset!=null;
             presetName.Text=selectedPreset==null ? "" : selectedPreset.Name;
             string path=selectedPreset==null ? "" : selectedPreset.Folder;

@@ -57,10 +57,12 @@ namespace RawDesk
             ClickCard(shell,0);
             var result=Path.Combine(dir,"DSCF0001_1.jpg");
             File.WriteAllBytes(result,PreviewTests.Jpeg(6));
-            shell.IncludeResults(new[]{raw},new[]{result},true);
-            Wait(()=>shell.Q<Image>("Picture").Source!=null,"New JPEG preview");
-            Check(list.Items.Count==count+1 && list.Items[1]==original && ((Frame)list.SelectedItem).FilePath==result,
+            shell.IncludeResults(new[]{raw},new[]{result});
+            Check(list.Items.Count==count+1 && list.Items[1]==original && ((Frame)list.Items[2]).FilePath==result,
                   "New output failed to appear separately beside existing pair");
+            Check(list.SelectedItem==raw && shell.State.LastFile==raw.Name && shell.Q<Button>("Export").IsEnabled,
+                  "Export changed the active RAF");
+            ClickCard(shell,2);
             Check(!shell.Q<StackPanel>("EditPane").IsEnabled && shell.Q<Button>("ReturnRaw").IsVisible,
                   "New JPEG should allow returning to RAF without editing");
             shell.Q<Button>("ReturnRaw").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -69,11 +71,16 @@ namespace RawDesk
             var selected=(Frame)list.SelectedItem;
             var second=Path.Combine(dir,"DSCF0002_1.jpg");
             File.WriteAllBytes(second,PreviewTests.Jpeg(1));
-            shell.IncludeResults(new[]{selected},new[]{second},false);
-            Check(list.Items.Count==1 && list.SelectedItem==selected,"Batch result changed selection or label filter");
+            shell.IncludeResults(new[]{selected},new[]{second});
+            Check(list.Items.Count==1 && list.SelectedItem==selected,"Export changed selection or label filter");
             shell.Filter(-1);
             Check(list.Items.Count==count+2 && list.Items.Cast<Frame>().Any(f=>f.FilePath==second),
                   "Batch result missing after clearing filter");
+            var late=Path.Combine(dir,"DSCF0001_2.jpg");
+            File.WriteAllBytes(late,PreviewTests.Jpeg(1));
+            shell.IncludeResults(new[]{raw},new[]{late});
+            Check(list.Items.Count==count+3 && list.SelectedItem==selected && shell.State.LastFile==selected.Name,
+                  "A late export changed the frame selected during processing");
             shell.OpenFolder(dir,original.Name);
             Wait(()=>shell.State.LastFile==original.Name && shell.Q<Image>("Picture").Source!=null,"Reopen targeting JPEG");
             var jpeg=(Frame)list.SelectedItem;

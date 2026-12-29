@@ -76,7 +76,7 @@ namespace RawDesk
         }
 
         // null cancels the comparison, false imports to the PC, true writes to USB.
-        bool? PreviewMatrices(MatrixSync[] banks,bool includeSettings,int source)
+        bool? PreviewMatrices(MatrixSync[] banks,bool includeSettings,int source,bool fromLibrary)
         {
             var root=new DockPanel {Margin=new Thickness(18)};
             var dialog=Dialog(L.T("Сравнение баланса белого"),root,688);
@@ -110,7 +110,8 @@ namespace RawDesk
                 captions.Children.Clear(); rows.Children.Clear(); scroll.ScrollToTop();
                 var local=bank.Local; var body=bank.Body;
                 int localNumber=includeSettings?source+1:bank.Number;
-                captions.Children.Add(ComparisonRow(L.T("Режим ББ"),L.F("ПК   ·   C{0}",localNumber),L.F("Камера   ·   C{0}",bank.Number),true));
+                var sourceLabel=fromLibrary?L.T("Мои рецепты"):L.F("ПК   ·   C{0}",localNumber);
+                captions.Children.Add(ComparisonRow(L.T("Режим ББ"),sourceLabel,L.F("Камера   ·   C{0}",bank.Number),true));
                 rows.Children.Add(ComparisonRow(L.T("Имя банка"),local.DisplayName,body.Name,!includeSettings));
                 rows.Children.Add(ComparisonRow(L.T("Активный режим"),ModeText(local.WB),ModeText(body.WB)));
                 rows.Children.Add(ComparisonRow(L.T("Температура"),local.Kelvin+" K",body.Kelvin+" K"));
@@ -181,7 +182,7 @@ namespace RawDesk
             return dialog.ShowDialog()==true?write:null;
         }
 
-        async Task CompareMatrices(int[] indices,Recipe fullRecipe)
+        async Task CompareMatrices(int[] indices,Recipe fullRecipe,bool fromLibrary=false)
         {
             if(busy || !synced || State.Camera==null) return;
             int selected=cameraList.SelectedIndex;
@@ -211,7 +212,7 @@ namespace RawDesk
                     }
                 });
                 if(stop) { Note(L.T("Остановлено")); return; }
-                var direction=PreviewMatrices(banks,includeSettings,source);
+                var direction=PreviewMatrices(banks,includeSettings,source,fromLibrary);
                 if(!direction.HasValue) return;
                 if(!direction.Value)
                 {
@@ -241,7 +242,8 @@ namespace RawDesk
                 var all=State.Camera.Select(r=>r.Copy()).ToArray();
                 for(int i=0;i<indices.Length;i++)
                     all[indices[i]]=saved[i];
-                AcceptCamera(all);
+                if(fromLibrary) CacheCamera(all);
+                else AcceptCamera(all);
                 cameraList.SelectedIndex=indices.Length==1?indices[0]:selected;
                 if(Flush()) Note(L.F("Камера подтвердила {0} пар ББ.",banks.Length*Recipe.Modes.Length));
             }

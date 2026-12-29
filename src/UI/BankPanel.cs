@@ -30,7 +30,7 @@ namespace RawDesk
             applyCamera=Btn(L.T("Применить на ПК"),ApplyFromBody,L.T("Перенести выбранный пресет камеры в одноимённый рабочий банк на ПК"));
             applyCamera.Padding=new Thickness(6,5,6,5);
             applyCamera.Name="ApplyCamera"; applyCamera.Margin=new Thickness(0,0,6,0); Dock(actions,applyCamera);
-            saveCamera=Btn(L.T("Записать в камеру…"),SaveToBody,L.T("Выбрать банк и задать имя перед записью настроек"));
+            saveCamera=Btn(L.T("Записать банк…"),()=>SaveToBody(null),L.T("Записать настройки рабочего банка ПК в выбранный банк камеры"));
             saveCamera.Name="SaveCamera"; actions.Children.Add(saveCamera);
             editor.Children.Add(actions);
             syncBalance=Btn(L.T("Синхронизация ББ…"),ChooseMatrices,L.T("Сравнить и перенести все 14 пар ББ одного банка или всех C1–C7"));
@@ -69,17 +69,27 @@ namespace RawDesk
                 if(local==prior) State.Banks[i]=values[i].Copy();
                 else State.BankEdited[i]=true;
             }
-            // An unedited destination can take the whole verified recipe.
-            // Only keep the active pair in the cache used by the quick writer.
+            CacheCamera(values);
+            Sync();
+            if(before!=Store.Encode(Active)) SettingsChanged(false);
+        }
+
+        // A direct library write updates the camera list only, even when the
+        // destination has an unedited working copy currently open on the PC.
+        void CacheCamera(Recipe[] values)
+        {
             State.Camera=values.Select(MatrixSync.ActiveOnly).ToArray();
             synced=true;
-            RefreshCamera(); Sync(); Dirty();
-            if(before!=Store.Encode(Active)) SettingsChanged(false);
+            RefreshCamera(); Dirty();
         }
 
         async void LoadCamera(bool silent)
         {
-            if(busy) return;
+            await ReadCamera(silent,libraryWrite:false);
+        }
+        async Task<bool> ReadCamera(bool silent,bool libraryWrite)
+        {
+            if(busy) return false;
             cameraChecked=true;
             Busy(true,false); Activity(L.T("Чтение C1–C7 с камеры…"));
             try
@@ -88,8 +98,10 @@ namespace RawDesk
                 {
                     using(var c=OpenCamera(automatic:silent)) return CameraBanks.ReadAll(c);
                 });
-                AcceptCamera(values);
-                if(!silent) Note(L.T("Прочитаны все семь банков камеры. Рабочие правки сохранены."));
+                if(libraryWrite) CacheCamera(values);
+                else AcceptCamera(values);
+                if(!silent && !libraryWrite) Note(L.T("Прочитаны все семь банков камеры. Рабочие правки сохранены."));
+                return true;
             }
             catch(OperationCanceledException) { SetUsbModel(null); }
             catch(Exception e)
@@ -99,6 +111,7 @@ namespace RawDesk
                 else Error(e.Message);
             }
             finally { Busy(false,false); }
+            return false;
         }
 
         void ApplyFromBody()
@@ -125,24 +138,47 @@ namespace RawDesk
                 (State.Camera!=null && State.Camera.Any(p=>p.Name==r.Name && Store.Encode(p)==data));
         }
 
-        async void SaveToBody()
+        async void SaveToBody(Recipe preset)
         {
-            if(!UsingBank || busy || !synced || State.Camera==null) return;
-            var draft=Active.Copy();
+            bool fromLibrary=preset!=null;
+            if(busy || (!fromLibrary && !UsingBank)) return;
+            var draft=(preset??Active).Copy();
+            if(!synced || State.Camera==null)
+            {
+                if(!fromLibrary || !await ReadCamera(silent:false,libraryWrite:true)) return;
+            }
             var p=new StackPanel{Margin=new Thickness(20)};
             var w=Dialog(L.T("Запись пресета в камеру"),p,464);
             w.Name="WriteBank";
-            p.Children.Add(Text(L.F("Записать настройки из рабочего C{0}",State.Active+1),16));
-            var slot=Combo(); foreach(var item in BankNames()) slot.Items.Add(item);
+            var source=Text(fromLibrary?L.F("Рецепт   ·   {0}",draft.DisplayPath):
+                L.F("Записать настройки из рабочего C{0}",State.Active+1),16);
+            source.Name="WriteSource"; source.ToolTip=source.Text;
+            p.Children.Add(source);
+            if(fromLibrary)
+            {
+                var summary=Text(PresetSummary(draft),13,Muted);
+                summary.Margin=new Thickness(0,5,0,0); summary.TextWrapping=TextWrapping.Wrap;
+                p.Children.Add(summary);
+            }
+            var slot=Combo(); slot.Name="WriteDestination";
+            foreach(var item in BankNames()) slot.Items.Add(item);
             slot.SelectedIndex=cameraList.SelectedIndex<0 ? State.Active : cameraList.SelectedIndex;
             var field=Field(L.T("Куда записать"),slot,127); field.Margin=new Thickness(0,14,0,5); p.Children.Add(field);
-            var name=new TextBox{MaxLength=25,Text=draft.Name==Recipe.DefaultName?State.Camera[slot.SelectedIndex].Name:draft.Name};
+            // A library name may use Cyrillic or exceed the camera's 25-character limit.
+            bool useBankName=draft.Name==Recipe.DefaultName || (fromLibrary && !CameraBanks.ValidName(draft.Name));
+            Func<string> bankName=delegate
+            {
+                string currentName=State.Camera[slot.SelectedIndex].Name;
+                return CameraBanks.ValidName(currentName)?currentName:"C"+(slot.SelectedIndex+1);
+            };
+            var name=new TextBox{Name="WriteName",MaxLength=25,Text=useBankName?bankName():draft.Name};
             p.Children.Add(Field(L.T("Имя в камере"),name,127));
             var full=new CheckBox {Name="IncludeMatrix",Content=L.T("Все 14 пар ББ и температура"),Margin=new Thickness(0,12,0,0)};
             p.Children.Add(full);
             var warning=Text("",13,Muted);
             warning.TextWrapping=TextWrapping.Wrap; warning.Margin=new Thickness(0,10,0,12); p.Children.Add(warning);
-            var validation=Text("",12,Gold); validation.TextWrapping=TextWrapping.Wrap;validation.Margin=new Thickness(0,0,0,10);p.Children.Add(validation);
+            var validation=Text("",12,Gold); validation.TextWrapping=TextWrapping.Wrap;
+            validation.Margin=new Thickness(0,0,0,10);p.Children.Add(validation);
             var row=new DockPanel();
             var cancel=Btn(L.T("Отмена"),()=>w.Close());cancel.IsCancel=true;cancel.Margin=new Thickness(7,0,0,0);Dock(row,cancel,System.Windows.Controls.Dock.Right);
             var commit=Btn(L.T("Записать"),delegate{w.DialogResult=true;}); commit.Name="CommitBank";
@@ -156,17 +192,28 @@ namespace RawDesk
                 try
                 {
                     CameraBanks.ValidateName(name.Text.Trim());
-                    validation.Text=L.T("Имя до 25 символов. Латиница, цифры и знаки.");
+                    validation.Text=fromLibrary && useBankName?L.T("Имя рецепта не подходит для камеры. Оставьте имя банка или введите своё."):
+                        L.T("Имя до 25 символов. Латиница, цифры и знаки.");
                     commit.IsEnabled=slot.SelectedIndex>=0;
                 }
                 catch(Exception e) { validation.Text=e.Message; commit.IsEnabled=false; }
             };
             full.Click+=delegate {changed();};
-            name.TextChanged+=delegate{changed();};slot.SelectionChanged+=delegate {changed();};changed();
+            name.TextChanged+=delegate { useBankName=false; changed(); };
+            slot.SelectionChanged+=delegate
+            {
+                if(useBankName && slot.SelectedIndex>=0)
+                {
+                    name.Text=bankName();
+                    useBankName=true;
+                }
+                changed();
+            };
+            changed();
             if(w.ShowDialog()!=true) return;
             int n=slot.SelectedIndex;
             draft.Name=name.Text.Trim();
-            if(full.IsChecked==true) { await CompareMatrices(new[]{n},draft); return; }
+            if(full.IsChecked==true) { await CompareMatrices(new[]{n},draft,fromLibrary); return; }
             var previous=State.Camera[n].Copy();
             string backup=Path.Combine(Store.Root,"backups",DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-C"+(n+1)+".kadr");
             Busy(true,false); Activity(L.F("Запись и проверка C{0}…",n+1));
@@ -178,7 +225,8 @@ namespace RawDesk
                     using(var c=OpenCamera(writingBank:true)) return CameraBanks.Save(c,n+1,draft,previous);
                 });
                 var all=State.Camera.Select(x=>x.Copy()).ToArray(); all[n]=savedBank;
-                AcceptCamera(all);
+                if(fromLibrary) CacheCamera(all);
+                else AcceptCamera(all);
                 cameraList.SelectedIndex=n;
                 if(Flush()) Note(L.F("Камера подтвердила C{0}   ·   {1}",n+1,savedBank.Name));
             }

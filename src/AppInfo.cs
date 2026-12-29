@@ -14,7 +14,7 @@ namespace RawDesk
 {
     internal static class AppInfo
     {
-        internal const string Version = "0.9.2";
+        internal const string Version = "0.9.3";
         internal const string Email = "n_13@bk.ru";
         internal const string Copyright = "© 2026 Николай Иванов";
 

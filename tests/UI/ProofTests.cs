@@ -255,12 +255,18 @@ namespace RawDesk
             Require(!Directory.EnumerateFiles(Path.Combine(Store.Root,"proof")).Any(),"Temporary proof left behind");
             // Explicit full export after a retained preview must use the RAF and the latest settings.
             exportFolder=roll;
-            Click("Export");
             var strip=shell.Q<ListBox>("Strip");
-            TestSuite.Wait(()=>connect.IsEnabled && Width==2560 && ((Frame)strip.SelectedItem).Name=="DSCF0002_1.jpg",
-                "Full export did not select the new JPEG");
+            var raw=(Frame)strip.SelectedItem;
+            var recipe=shell.Active;
+            Click("Export");
+            TestSuite.Wait(()=>connect.IsEnabled && strip.Items.Count==4,"Full export did not add the new JPEG");
+            Require(strip.SelectedItem==raw && raw.IsRaf && picture.Source==retained && shell.Active==recipe &&
+                shell.Active.Red==3 && shell.Q<Button>("Export").IsEnabled && shell.Q<Button>("ResetProof").IsVisible,
+                "Full export changed the active RAF, proof or recipe");
             Require(opens==16 && File.ReadAllBytes(Path.Combine(roll,"DSCF0002.JPG")).SequenceEqual(PreviewTests.Jpeg(1))
                 && File.ReadAllBytes(Path.Combine(roll,"DSCF0002.RAF")).SequenceEqual(raf),"Overwritten paired file");
+            strip.SelectedItem=strip.Items.Cast<Frame>().Single(f=>f.Name=="DSCF0002_1.jpg");
+            TestSuite.Wait(()=>Width==2560,"Could not open the exported JPEG manually");
             Require(!shell.Q<Button>("ResetProof").IsVisible && !shell.Q<Button>("Proof").IsEnabled,
                 "Exported JPEG retained proof controls");
             Click("ReturnRaw"); NoProof(16);
