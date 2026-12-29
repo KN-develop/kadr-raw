@@ -3,6 +3,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Media;
 
 namespace RawDesk
 {
@@ -17,7 +18,21 @@ namespace RawDesk
             win.WindowStartupLocation=WindowStartupLocation.Manual; win.Left=-16000; win.Top=-16000;
             win.WindowState=WindowState.Normal; win.Width=1440; win.Height=900;
             win.Show(); win.UpdateLayout();
+            SetWidth(shell,1440);
             return shell;
+        }
+        static void SetWidth(Shell shell,double width)
+        {
+            // Some Windows runners cap the native window at the virtual desktop width.
+            // Exercise the same logical layout and hit-test both real splitters there.
+            shell.Win.Width=width;
+            shell.Win.UpdateLayout();
+            var root=shell.Q<Grid>("Root");
+            double contentWidth=width-16;
+            double scale=Math.Min(1,(shell.Win.ActualWidth-32)/contentWidth);
+            root.Width=contentWidth;
+            root.LayoutTransform=new ScaleTransform(scale,scale);
+            shell.Win.UpdateLayout();
         }
         static void Press(Shell shell,string name)
         {
@@ -55,7 +70,9 @@ namespace RawDesk
                 double initialLeft=Width(shell,"FolderPanel"), initialRight=Width(shell,"Inspector");
                 Drag(shell,"LeftDivider",84); Drag(shell,"RightDivider",-92);
                 double left=Width(shell,"FolderPanel"), right=Width(shell,"Inspector");
-                Check(left>initialLeft+40 && right>initialRight+40,"Dragging failed to widen both panels");
+                Check(left>initialLeft+40 && right>initialRight+40,
+                    string.Format("Dragging failed: {0}/{1} -> {2}/{3}, window {4}, layout {5}",
+                        initialLeft,initialRight,left,right,shell.Win.ActualWidth,shell.Q<Grid>("Root").ActualWidth));
                 Press(shell,"ToggleFolders");
                 Check(Width(shell,"FolderPanel")<left/2,"Folders did not collapse");
                 Press(shell,"ToggleFolders"); Verify(shell,"FolderPanel",left,right);
@@ -67,9 +84,9 @@ namespace RawDesk
                 Check(Width(shell,"InfoPanel")<left/2,"Info did not collapse");
                 Press(shell,"ToggleInfo"); Verify(shell,"InfoPanel",left,right);
                 Press(shell,"Cull"); Verify(shell,"FolderPanel",left,right);
-                shell.Win.Width=960; TestSuite.Pump(80);
+                SetWidth(shell,960); TestSuite.Pump(80);
                 Check(shell.Q<Grid>("Stage").ActualWidth>=260,"Narrow window squeezed the photo out");
-                shell.Win.Width=1440; TestSuite.Pump(80);
+                SetWidth(shell,1440); TestSuite.Pump(80);
                 Verify(shell,"FolderPanel",left,right);
                 shell.Win.Close();
                 shell=Open(Store.Read<Workspace>(Store.Settings));
