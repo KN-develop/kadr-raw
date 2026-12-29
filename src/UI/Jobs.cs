@@ -1,0 +1,293 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+
+namespace RawDesk
+{
+    internal sealed partial class Shell
+    {
+        bool busy;
+        volatile bool stop;
+        string destination;
+        void Busy(bool on,bool batch)
+        {
+            busy=on; stop=false;
+            Show("Working",on && runningProof==null);
+            T("Status").ToolTip=null;
+            if(on) Show("Notice",false);
+            B("Stop").IsEnabled=true;
+            Show("Stop",on && batch); Show("Keys",!on);
+            UpdateBars();
+        }
+        internal async void ReadWB()
+        {
+            if(busy) return;
+            int request=revision;
+            Busy(true,false); T("Status").Text=L.T("Чтение сдвига ББ…");
+            try
+            {
+                var source=await Task.Run(delegate
+                {
+                    using(var camera=openCamera()) return CameraWhiteBalance.Read(camera);
+                });
+                T("Usb").Text=FujiTransport.SupportedModel+"   ·   USB";
+                if(request!=revision || !edit) { Note(L.T("Банк изменился. Повторите чтение ББ.")); return; }
+                string label=Recipe.ModeNames[Array.IndexOf(Recipe.Modes,source.WB)];
+                if(source.WB==0x8007) label+=" "+source.Kelvin+" K";
+                if(Confirm(L.F("Перенести ББ из {0} камеры в {1} на ПК?\n\n{2}   ·   R {3}   B {4}\n\nСдвиги других режимов останутся прежними.",
+                    source.Name,EditTarget,label,Signed(source.Red),Signed(source.Blue))))
+                {
+                    Active.TakeWhiteBalance(source); Edit(); Sync(); Note(L.T("Сдвиг ББ перенесён с камеры"));
+                }
+            }
+            catch(Exception e) { T("Usb").Text=L.T("Проверить USB"); Error(e.Message); }
+            finally { Busy(false,false); }
+        }
+        void Activity(string message)
+        {
+            T("Status").Text=message;
+            T("Activity").Text=message;
+        }
+        void Probe() { LoadCamera(false); }
+
+        readonly System.Collections.Generic.Dictionary<Frame,Frame> originByJpeg =
+            new System.Collections.Generic.Dictionary<Frame,Frame>();
+        static Frame SourceFor(Frame frame) { return frame==null || frame.IsRaw ? null : frame.PairRaw; }
+        void ReturnRaw()
+        {
+            var raw=SourceFor(current);
+            if(raw==null) return;
+            if(!visible.Contains(raw)) Filter(-1);
+            Select(visible.IndexOf(raw));
+        }
+        // Insert completed results without rescanning the folder or losing pending label edits.
+        internal void IncludeResults(Frame[] input,string[] output,bool jump)
+        {
+            if(output.Length==0 || !frames.Contains(input[0])) return;
+            var selection=SelectedFrames();
+            var byPath=frames.ToDictionary(f=>f.FilePath,StringComparer.OrdinalIgnoreCase);
+            Frame target=null;
+            bool changed=false;
+            for(int i=0;i<output.Length;i++)
+            {
+                string path=output[i];
+                if(!string.Equals(Path.GetDirectoryName(path).TrimEnd('\\'),State.Folder.TrimEnd('\\'),StringComparison.OrdinalIgnoreCase)) continue;
+                Frame jpeg;
+                if(!byPath.TryGetValue(path,out jpeg))
+                {
+                    jpeg=new Frame{FilePath=path,Queue=input[i].Queue};
+                    int label; marks.TryGetValue(jpeg.Name,out label);
+                    jpeg.Label=label; jpegTotals[label]++;
+                    byPath.Add(path,jpeg);
+                }
+                originByJpeg[jpeg]=input[i];
+                changed=true;
+                if(jump && current==input[0] && selection.Length==1 && edit)
+                { target=jpeg; selection=null; ClearFilters(); }
+            }
+            if(!changed) return;
+            frames=Frame.Ordered(byPath.Values,originByJpeg).ToList();
+            Rebind(target==null?-1:frames.IndexOf(target),selection);
+        }
+
+        bool ConfirmSeries(string folder,int count,int skipped,Recipe recipe,bool byFilter)
+        {
+            var p=new StackPanel{Margin=new Thickness(22)};
+            var w=Dialog(L.T("Пакетная проявка"),p,459);
+            var title=Text(byFilter?L.F("Проявить все RAF в ленте   ·   {0}",count):L.F("Проявить выделенные RAF   ·   {0}",count),17);
+            title.FontWeight=FontWeights.SemiBold; p.Children.Add(title);
+            var label=Text(UsingBank?EditTarget+"   ·   "+recipe.DisplayName:frameOriginal==null?recipe.DisplayName:
+                frameEdited?L.T("Настройки каждого RAF с текущими правками"):L.T("Настройки каждого RAF"),14,Gold);
+            label.Margin=new Thickness(0,8,0,10); p.Children.Add(label);
+            int outside=count-strip.SelectedItems.Cast<Frame>().Count(f=>f.IsRaw);
+            if(byFilter && outside>0)
+            {
+                var warning=Text(L.F("В том числе RAF вне выделения   ·   {0}",outside),13,Gold);
+                warning.TextWrapping=TextWrapping.Wrap; warning.Margin=new Thickness(0,0,0,9); p.Children.Add(warning);
+            }
+            var details=Text((skipped>0?L.F("Пропускаем JPEG · {0}.",skipped)+" ":"")+
+                (frameOriginal==null?L.T("К каждому RAF применится один и тот же рецепт.")+" ":"")+
+                L.T("Кадрирование берётся отдельно для каждого RAF. Новые JPEG получат номер при совпадении имён. Динамический диапазон ограничен значением в исходном кадре."),13,Muted);
+            details.TextWrapping=TextWrapping.Wrap; p.Children.Add(details);
+            var path=Text(folder);path.Margin=new Thickness(0,12,0,18);path.TextWrapping=TextWrapping.Wrap;p.Children.Add(path);
+            var row=new DockPanel();
+            var cancel=Btn(L.T("Отмена"),()=>w.Close());cancel.IsCancel=true;cancel.Margin=new Thickness(7,0,0,0);Dock(row,cancel,System.Windows.Controls.Dock.Right);
+            var start=Btn(L.T("Начать проявку"),delegate {w.DialogResult=true;});
+            start.Name="BeginSeries";start.Style=(Style)Win.FindResource("accent");row.Children.Add(start);p.Children.Add(row);
+            return w.ShowDialog()==true;
+        }
+
+        async void Export(bool byFilter,bool pick=false)
+        {
+            if(busy) { Note(L.T("Дождитесь завершения операции USB."));return; }
+            if(!edit) return;
+            var scope=byFilter?visible.ToArray():SelectedFrames();
+            var input=scope.Where(f=>f.IsRaw).ToArray();
+            bool batch=byFilter || scope.Length>1;
+            if(input.Length==0) { Note(L.T("Для проявки выберите RAF, снятый подключённой камерой.")); return; }
+            var recipe=DevelopmentSettings();
+            recipe.Check();
+            int jobFolder=folderRequest;
+            string folder=Path.GetDirectoryName(input[0].FilePath);
+            if(pick)
+            {
+                folder=FolderPicker.Choose(Win,L.T("Куда сохранить JPEG"),destination??State.Folder);
+                if(folder==null) return;
+                destination=folder;
+            }
+            if(batch && !ConfirmSeries(folder,input.Length,scope.Length-input.Length,recipe,byFilter)) return;
+            if(busy || jobFolder!=folderRequest) return;
+            CancelQueuedProof();
+            Busy(true,batch);
+            var button=B(byFilter?"Batch":"Export");
+            object previous=button.Content; button.Content=L.T("Проявка…");
+            var results=new System.Collections.Generic.List<string>();
+            Activity(L.T("Подключение к камере…"));
+            string failure=null, limited="";
+            int limitedCount=0;
+            try
+            {
+                var progress=new Progress<string>(text=>{ if(busy) Activity(text); }) as IProgress<string>;
+                await Task.Run(delegate
+                {
+                    using(var camera=openCamera())
+                    {
+                        foreach(var f in input)
+                        {
+                            if(stop) break;
+                            string prefix=(results.Count+1)+" / "+input.Length+"   ·   "+f.Name+"   ·   ";
+                            string last=Develop.Render(camera,f.FilePath,recipe,true,folder,message=>progress.Report(prefix+message),(wanted,actual)=>
+                            {
+                                limitedCount++;
+                                limited="   ·   "+L.F("DR{0} → DR{1} по RAF",wanted,actual);
+                            });
+                            results.Add(last);
+                        }
+                    }
+                });
+                T("Usb").Text=FujiTransport.SupportedModel+"   ·   USB";
+            }
+            catch(Exception e)
+            {
+                T("Usb").Text=L.T("Проверить USB");
+                failure=e.Message;
+            }
+            finally
+            {
+                button.Content=previous;
+                bool stopped=stop;
+                Busy(false,false);
+                IncludeResults(input,results.ToArray(),!batch && folderRequest==jobFolder);
+                if(results.Count>0)
+                {
+                    string result=(stopped?L.T("Остановлено")+"  ·  ":"")+L.F("Сохранено JPEG: {0} из {1}",results.Count,input.Length);
+                    if(batch && limitedCount>0) result+="   ·   "+L.F("ДД по RAF у {0} кадр.",limitedCount);
+                    string message=batch ? result : L.F("Сохранён {0}",results.Last())+limited;
+                    T("Status").Text=message; T("Status").ToolTip=message;
+                    Note(batch?result:L.F("Готово   ·   {0}",Path.GetFileName(results.Last()))+limited);
+                }
+            }
+            if(failure!=null)
+            {
+                string file=results.Count<input.Length?input[results.Count].Name:"";
+                Error((batch?L.F("Экспорт остановлен. Готово {0} из {1}.",results.Count,input.Length)+"\n":"")+file+"\n"+failure);
+            }
+        }
+        void Help()
+        {
+            var p=new StackPanel {Margin=new Thickness(22,16,22,18)};
+            var scroll=new ScrollViewer{Content=p,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,MaxHeight=SystemParameters.WorkArea.Height*.88};
+            var w=Dialog(L.T("Kadr RAW   ·   Справка"),scroll,590);
+            var about=new DockPanel();
+            var license=Btn(L.T("Лицензия MIT"),delegate { ShowLicense(w); });
+            license.Name="ShowLicense";
+            license.VerticalAlignment=VerticalAlignment.Center;
+            Dock(about,license,System.Windows.Controls.Dock.Right);
+            var product=new StackPanel{Margin=new Thickness(0,0,10,0)};
+            product.Children.Add(Text("Kadr RAW   ·   "+AppInfo.Version,17,Gold));
+            product.Children.Add(Text(L.T("Сделано фотографами для фотографов."),13));
+            var copyright=Text(AppInfo.Copyright,13,Muted);
+            copyright.TextWrapping=TextWrapping.Wrap;
+            product.Children.Add(copyright);
+            about.Children.Add(product);
+            p.Children.Add(about);
+            p.Children.Add(SeparatorLine());
+            var contact=Text(L.T("Предложения и сообщения об ошибках")+"   ",13);
+            var email=new System.Windows.Documents.Hyperlink(new System.Windows.Documents.Run(AppInfo.Email)) { Foreground=Gold };
+            email.Click+=delegate
+            {
+                try { System.Diagnostics.Process.Start("mailto:"+AppInfo.Email); }
+                catch(System.ComponentModel.Win32Exception) { MessageBox.Show(w,AppInfo.Email,"Kadr RAW"); }
+            };
+            contact.Inlines.Add(email);
+            contact.TextWrapping=TextWrapping.Wrap;
+            p.Children.Add(contact);
+            p.Children.Add(SeparatorLine());
+            Action<string,string> line=(key,text)=>
+            {
+                var v=Text(text); v.TextWrapping=TextWrapping.Wrap;
+                p.Children.Add(Field(key,v,146));
+            };
+            line(L.T("Совместимость"),L.F("✓ FUJIFILM {0} — проверено. В этой версии USB доступен только для этой модели. Отбор снимков и работа с рецептами доступны без камеры.",FujiTransport.SupportedModel));
+            line(L.T("Язык интерфейса"),L.T("Нажмите шестерёнку, выберите язык и нажмите «Сохранить». Перезапуск не нужен."));
+            line("Ctrl+O",L.T("Открыть папку. RAF и JPEG выбираются отдельно. JPEG доступны для просмотра и отбора."));
+            line("F2  /  F3",L.T("Отбор  /  Конвертация"));
+            line(L.T("Папки"),L.T("В «Отборе» стрелка раскрывает ветку, щелчок по имени открывает снимки."));
+            line(L.T("Панели"),L.T("Тяните границы по бокам снимка для изменения ширины панелей. Разделитель над фильтрами меняет высоту блоков. Размеры сохраняются."));
+            line(L.T("Размер миниатюр"),L.T("Тяните верхнюю границу ленты вверх или вниз. Программа запомнит высоту ленты после перезапуска."));
+            line(L.T("Фильтры"),L.T("Слева внизу выберите RAF или JPEG и одну или несколько меток. «Все» сбрасывает фильтры. При свёрнутой левой панели фильтры доступны сверху."));
+            line(L.T("Связанные файлы"),L.T("Цепочка связывает RAF и JPEG с тем же именем, включая копии с _1, _2 и далее. Наведите указатель на карточку, чтобы увидеть имена."));
+            line("←  →   Home  End",L.T("Перейти между снимками"));
+            line(L.T("Колесо над лентой"),L.T("Прокрутить миниатюры, сохранив текущий кадр и выделение."));
+            line(L.T("Ctrl / Shift + щелчок"),L.T("Добавить или убрать файл / выделить диапазон. Ctrl+Shift добавляет диапазон. Shift со стрелками меняет границы."));
+            line("Ctrl+A  /  Ctrl+D",L.T("Выделить все в ленте / снять выделение. Esc оставляет текущий кадр из группы."));
+            line("6   7   8   9   5",L.T("Красная, жёлтая, зелёная, синяя, фиолетовая. Работает и с Ctrl."));
+            line("0  /  Ctrl+Z",L.T("Снять метки у выделенных файлов / отменить последнюю смену меток всей группы."));
+            line("Delete",L.T("В «Отборе» переместить выделенные файлы в корзину. Подтверждение можно вернуть в настройках (шестерёнка)."));
+            line(L.T("Z  /  двойной щелчок"),L.T("100% встроенного превью RAF или выбранного JPEG. Колесо меняет масштаб, мышь перемещает кадр."));
+            line("F11  /  Esc",L.T("На весь экран  /  Вернуться"));
+            p.Children.Add(SeparatorLine());
+            line("Ctrl+S",L.T("Сохранить текущие настройки как рецепт с 14 парами R/B. Для вложенных папок введите путь через /."));
+            line(L.T("Мои рецепты"),L.T("Библиотека изначально пуста. Сохраните свой рецепт или нажмите «Импорт». Для поиска по папкам нажмите имя рецепта. Двойной щелчок применяет его."));
+            line("C1–C7",L.T("При переходе на другой кадр редактор загружает настройки из файла. Для применения банка нажмите его кнопку."));
+            line(L.T("Импорт и экспорт"),L.T("Выберите файлы .kadr или .fp1, затем нажмите «Загрузить». FP1 хранит одну пару R/B. Через меню ••• можно сохранить в .kadr выбранный рецепт или текущие настройки."));
+            line("Enter  /  Ctrl+E",L.T("Проявить выделенные RAF рядом с исходниками. «По фильтру» обрабатывает все RAF в ленте."));
+            line(L.T("Пробел"),L.T("Удерживайте для сравнения с оригиналом. Стрелка слева сворачивает гистограмму и данные кадра."));
+            line("Shift+Enter",L.T("Обновить предпросмотр. Кнопка «Сбросить предпросмотр» над снимком возвращает исходное изображение."));
+            line(L.T("Автопредпросмотр"),L.T("Обновлять снимок через USB после правок или выбора рецепта. До готовности виден предыдущий результат."));
+            line(L.T("C  /  Кадрировать"),L.T("Настроить рамку текущего RAF. Тяните за угол или сторону, Alt — от центра. Снаружи рамки мышь вращает снимок."));
+            line("X  /  Alt+A  /  O",L.T("Поменять стороны рамки, зафиксировать пропорции или сменить сетку."));
+            line("Enter  /  Esc",L.T("В режиме кадрирования сохранить рамку в data/crops или отменить изменения."));
+            line(L.T("Папка данных"),L.T("Настройки, метки и рецепты хранятся в папке data рядом с KadrRAW.exe. Для переноса закройте программу и скопируйте всю папку программы."));
+            p.Children.Add(SeparatorLine());
+            var note=Text(L.T("Для проявки закройте X RAW Studio. На камере выберите USB RAW CONV./BACKUP RESTORE, подключите камеру и нажмите «Проверить USB». Используйте RAF этой камеры. Для записи съёмочного банка нажмите «Записать в камеру…» и подтвердите имя и номер."),13,Muted);
+            note.TextWrapping=TextWrapping.Wrap; p.Children.Add(note);
+            w.ShowDialog();
+        }
+        void ShowLicense(Window owner)
+        {
+            var panel=new DockPanel{Margin=new Thickness(20,16,20,16)};
+            var w=Dialog(L.T("Kadr RAW   ·   Лицензия MIT"),panel,660);
+            w.Owner=owner;
+            var summary=Text(L.T("Вы можете бесплатно использовать Kadr RAW в личных и коммерческих целях, менять код и распространять копии. В копиях программы или её существенных частей сохраняйте уведомление об авторских правах и текст лицензии. Программа предоставляется без гарантий."),14);
+            summary.TextWrapping=TextWrapping.Wrap;
+            Dock(panel,summary,System.Windows.Controls.Dock.Top);
+            Dock(panel,SeparatorLine(),System.Windows.Controls.Dock.Top);
+            var close=Btn(L.T("Закрыть"),delegate {w.Close();});
+            close.IsCancel=true; close.HorizontalAlignment=HorizontalAlignment.Right;
+            close.Margin=new Thickness(0,12,0,0);
+            Dock(panel,close,System.Windows.Controls.Dock.Bottom);
+            var terms=new TextBox {
+                Text=AppInfo.LicenseText(), IsReadOnly=true, TextWrapping=TextWrapping.Wrap,
+                VerticalScrollBarVisibility=ScrollBarVisibility.Auto, VerticalContentAlignment=VerticalAlignment.Top,
+                Foreground=Light, Background=w.Background, BorderThickness=new Thickness(0),
+                Padding=new Thickness(0,0,10,0), FontSize=13, MaxHeight=Math.Min(560,SystemParameters.WorkArea.Height*.56)
+            };
+            panel.Children.Add(terms);
+            w.ShowDialog();
+        }
+    }
+}

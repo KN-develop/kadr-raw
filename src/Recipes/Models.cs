@@ -1,0 +1,175 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Web.Script.Serialization;
+
+namespace RawDesk
+{
+    public sealed class Shift
+    {
+        public int Mode, R, B;
+    }
+
+    public sealed class Recipe
+    {
+        public const int Shot = -1000;
+        public static readonly int[] Modes = {
+            2, 0x8020, 0x8021, 4, 0x8006, 0x8001, 0x8002, 0x8003, 6, 8,
+            0x8007, 0x8008, 0x8009, 0x800A
+        };
+        public static string[] ModeNames { get { return new[] {
+            L.T("Авто"), L.T("Авто · приоритет белого"), L.T("Авто · приоритет атмосферы"),
+            L.T("Дневной свет"), L.T("Тень"), L.T("Флуоресцентный 1"), L.T("Флуоресцентный 2"),
+            L.T("Флуоресцентный 3"), L.T("Лампа накаливания"), L.T("Под водой"),
+            L.T("Температура (K)"), L.T("Пользовательский 1"), L.T("Пользовательский 2"), L.T("Пользовательский 3")
+        }; } }
+        public static string[] FilmNames { get { return new[] {
+            "PROVIA", "Velvia", "ASTIA", "PRO Neg. Hi", "PRO Neg. Std", L.T("Монохром"),
+            L.T("Монохром + Ye"), L.T("Монохром + R"), L.T("Монохром + G"), L.T("Сепия"), "Classic Chrome",
+            "ACROS", "ACROS + Ye", "ACROS + R", "ACROS + G", "ETERNA", "Classic Neg.", "ETERNA Bleach Bypass"
+        }; } }
+
+        internal const string DefaultName = "Как снято";
+        public string Name = DefaultName, Folder = "";
+        internal string DisplayName { get { return Name==DefaultName ? L.T(DefaultName) : Name; } }
+        public string Notes, SourceUrl;
+        public int Film = Shot, WB = Shot, Kelvin = 5500, Exposure = Shot, DynamicRange = Shot,
+            Highlights = Shot, Shadows = Shot, Color = Shot, Sharpness = Shot, Noise = Shot,
+            Clarity = Shot, Grain = Shot, GrainSize = Shot, Chrome = Shot, ChromeBlue = Shot,
+            MonoWC = Shot, MonoMG = Shot, LensModulation = Shot, WideDR = Shot;
+        public Shift[] Shifts = Modes.Select(m => new Shift { Mode = m }).ToArray();
+
+        // These are virtual library folders, independent of photo and export paths.
+        // Keep the leaf separate so old FP1/KADR names containing a slash stay intact.
+        internal string DisplayPath { get { return Folder=="" ? Name : Folder.Replace("/"," / ")+" / "+Name; } }
+        internal static string NormalizeFolder(string path)
+        {
+            if(string.IsNullOrWhiteSpace(path)) return "";
+            if(path.Length>512 || path.Any(char.IsControl))
+                throw new InvalidDataException(L.T("Путь к папке должен содержать до 512 печатных символов."));
+            var parts=path.Split('/','\\').Select(s=>s.Trim()).Where(s=>s!="").ToArray();
+            if(parts.Length>24 || parts.Any(s=>s=="." || s==".."))
+                throw new InvalidDataException(L.T("Допустимо до 24 уровней папок. Имена «.» и «..» недопустимы."));
+            return string.Join("/",parts);
+        }
+
+        public Shift Pair(int mode) { return Shifts.First(s => s.Mode == mode); }
+        [ScriptIgnore]
+        public int Red
+        {
+            get { return WB == Shot ? Shot : Pair(WB).R; }
+            set { if (WB != Shot) Pair(WB).R = value; }
+        }
+        [ScriptIgnore]
+        public int Blue
+        {
+            get { return WB == Shot ? Shot : Pair(WB).B; }
+            set { if (WB != Shot) Pair(WB).B = value; }
+        }
+        public Recipe Copy()
+        {
+            var c = (Recipe)MemberwiseClone();
+            c.Shifts = Shifts.Select(s => new Shift { Mode = s.Mode, R = s.R, B = s.B }).ToArray();
+            return c;
+        }
+        // The editor shows the file's actual settings. Only an explicit edit
+        // should override the native profile supplied by each RAF on the camera.
+        public Recipe ChangesFrom(Recipe original)
+        {
+            var c=Copy();
+            if(original==null) return c;
+            if(c.Film==original.Film) c.Film=Shot;
+            if(c.WB==original.WB && c.Red==original.Red && c.Blue==original.Blue &&
+                (c.WB!=0x8007 || c.Kelvin==original.Kelvin)) c.WB=Shot;
+            if(c.Exposure==original.Exposure) c.Exposure=Shot;
+            if(c.DynamicRange==original.DynamicRange) c.DynamicRange=Shot;
+            if(c.Highlights==original.Highlights) c.Highlights=Shot;
+            if(c.Shadows==original.Shadows) c.Shadows=Shot;
+            if(c.Sharpness==original.Sharpness) c.Sharpness=Shot;
+            if(c.Color==original.Color) c.Color=Shot;
+            if(c.Noise==original.Noise) c.Noise=Shot;
+            if(c.Clarity==original.Clarity) c.Clarity=Shot;
+            if(c.Grain==original.Grain) c.Grain=Shot;
+            if(c.GrainSize==original.GrainSize) c.GrainSize=Shot;
+            if(c.Chrome==original.Chrome) c.Chrome=Shot;
+            if(c.ChromeBlue==original.ChromeBlue) c.ChromeBlue=Shot;
+            if(c.MonoWC==original.MonoWC) c.MonoWC=Shot;
+            if(c.MonoMG==original.MonoMG) c.MonoMG=Shot;
+            if(c.LensModulation==original.LensModulation) c.LensModulation=Shot;
+            if(c.WideDR==original.WideDR) c.WideDR=Shot;
+            return c;
+        }
+        public void TakeWhiteBalance(Recipe other)
+        {
+            other.Check();
+            if (other.WB==Shot) throw new InvalidDataException(L.T("У выбранного рецепта ББ берётся из RAF."));
+            WB=other.WB;
+            Red=other.Red;
+            Blue=other.Blue;
+            if (WB==0x8007) Kelvin=other.Kelvin;
+        }
+        public void Check()
+        {
+            Folder=NormalizeFolder(Folder);
+            if (string.IsNullOrWhiteSpace(Name) || Name.Length > 90 || Shifts == null ||
+                Shifts.Length != Modes.Length || Shifts.Any(s => s == null || s.R < -9 || s.R > 9 || s.B < -9 || s.B > 9) ||
+                Modes.Any(m => !Shifts.Any(s => s.Mode == m)) || (WB != Shot && !Modes.Contains(WB)) ||
+                Kelvin < 2500 || Kelvin > 10000 || Kelvin % 10 != 0)
+                throw new InvalidDataException(L.T("Проверьте имя и все 14 пар сдвигов ББ в рецепте."));
+            ProfileCodec.Validate(this);
+        }
+    }
+
+    public sealed class Workspace
+    {
+        public const int CurrentVersion = 2;
+        public int Version = CurrentVersion, Active;
+        public bool Advance, AutoProof, SkipDeleteConfirmation, InfoCollapsed, FoldersCollapsed;
+        public double FolderShare=0.6;
+        public int LeftPanelWidth=270, RightPanelWidth=318;
+        public int StripHeight=135;
+        public WindowLayout MainWindow;
+        public string Folder = "", LastFile = "", Language = "ru";
+        public Recipe[] Banks = Enumerable.Range(1,7).Select(i => new Recipe()).ToArray();
+        [ScriptIgnore]
+        public List<Recipe> Presets = new List<Recipe>();
+        public Recipe[] Camera;
+        public bool[] BankEdited=new bool[7];
+        public void Check() { Check(true); }
+        internal void Check(bool includePresets)
+        {
+            if (Version != CurrentVersion || Banks == null || Banks.Length != 7 || Active < 0 || Active > 6 || Presets == null)
+                throw new InvalidDataException(L.T("Неизвестный формат настроек."));
+            if(BankEdited==null || BankEdited.Length!=7) throw new InvalidDataException(L.T("Ошибочные флаги рабочих банков."));
+            if(Camera!=null && Camera.Length!=7) throw new InvalidDataException(L.T("Повреждён список банков камеры."));
+            var items = Camera == null ? Banks : Banks.Concat(Camera);
+            foreach (var b in includePresets ? items.Concat(Presets) : items)
+            {
+                if (b==null) throw new InvalidDataException(L.T("Пустой элемент в списке рецептов."));
+                b.Check();
+            }
+        }
+        internal Recipe FindPreset(string folder,string name)
+        {
+            return Presets.FirstOrDefault(p=>string.Equals(p.Folder,folder,StringComparison.OrdinalIgnoreCase) &&
+                string.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase));
+        }
+        public string Add(Recipe source)
+        {
+            var copy = source.Copy();
+            copy.Check();
+            var stem = copy.Name;
+            for (int i = 2; FindPreset(copy.Folder,copy.Name)!=null; i++)
+                copy.Name = stem.Substring(0, Math.Min(80, stem.Length)) + " (" + i + ")";
+            Presets.Add(copy);
+            return copy.Name;
+        }
+    }
+
+    public sealed class PresetFile
+    {
+        public string Format;
+        public Recipe Preset;
+    }
+}

@@ -1,0 +1,23 @@
+# Build artifacts and private working directories
+/build/
+/dist/
+/app/
+/.local/
+/.preview-check/
+*.exe
+*.pdb
+*.zip
+
+# Local settings, photo metadata and personal recipes
+data/
+workspace*.json*
+presets.json*
+*.kadr
+*.fp1
+*.kadr.xmp
+*.raf
+*.tmp
+
+# Editor settings
+*.user
+.vs/

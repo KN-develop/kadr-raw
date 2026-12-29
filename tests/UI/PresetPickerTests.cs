@@ -1,0 +1,128 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Threading;
+
+namespace RawDesk
+{
+    internal static class PresetPickerTests
+    {
+        static void Require(bool ok,string message)
+        {
+            if(!ok) throw new Exception("Preset folders: "+message);
+        }
+
+        static void Click(Button button)
+        {
+            Require(button.IsEnabled,"Disabled button "+button.Content);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        static void NextDialog(Shell shell,Action<Panel> action)
+        {
+            shell.Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate
+            {
+                var dialog=shell.Win.OwnedWindows.Cast<Window>().Single();
+                try { action((Panel)dialog.Content); }
+                finally { if(dialog.IsVisible) dialog.Close(); }
+            }));
+        }
+
+        static Button Default(Panel p)
+        {
+            return p.Children.OfType<DockPanel>().Single().Children.OfType<Button>().Single(b=>b.IsDefault);
+        }
+
+        internal static void Check()
+        {
+            var before=Store.Root;
+            string tempRoot=Path.GetFullPath(Path.Combine("build","folders-"+Guid.NewGuid().ToString("N")));
+            Store.Root=tempRoot;
+            var state=Store.LoadWorkspace();
+            var shell=new Shell(state);
+            var win=shell.Win;
+            try
+            {
+                var dir=Directory.CreateDirectory(Path.Combine(Store.Root,"roll")).FullName;
+                File.WriteAllBytes(Path.Combine(dir,"1.RAF"),PreviewTests.Raf(PreviewTests.Jpeg(1)));
+                var first=Path.Combine(dir,"first.kadr");
+                var second=Path.Combine(dir,"second.kadr");
+                Store.Save(first,new PresetFile {Format="KADR/1",Preset=new Recipe {Name="Утро", WB=2, Red=1}});
+                Store.Save(second,new PresetFile {Format="KADR/1",Preset=new Recipe {Name="Утро", Folder="Портреты/Лето", WB=2, Red=3, Notes="ISO 640"}});
+                win.ShowInTaskbar=false; win.ShowActivated=false;
+                win.WindowStartupLocation=WindowStartupLocation.Manual; win.Left=-16000; win.Top=-16000;
+                win.WindowState=WindowState.Normal; win.Show();
+                // Enter the editor before the startup callback so this test never opens USB.
+                Click(shell.Q<Button>("Convert"));
+                shell.First(new[]{dir});
+                TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"Missing test frame");
+                var actions=shell.Q<StackPanel>("EditPane").Children.OfType<DockPanel>()
+                    .SelectMany(p=>p.Children.OfType<Button>()).ToArray();
+                var browse=actions.Single(b=>b.Name=="BrowsePresets");
+                Require(state.Presets.Count==0 && !browse.IsVisible && !File.Exists(Store.Library),"unsolicited first-run recipes");
+                Require(actions.Single(b=>(b.Content as string)=="Импорт").IsEnabled &&
+                        actions.Single(b=>(b.Content as string)=="Сохранить как…").IsEnabled,"empty library actions unavailable");
+                string original=Store.Encode(shell.Active);
+                shell.ImportPresets(new[]{first,second});
+                Require(browse.IsVisible && Store.LoadWorkspace().Presets.Count==2,"manual import");
+                Require(Store.Encode(shell.Active)==original,"import applied a recipe automatically");
+                shell.Switch(0);
+                NextDialog(shell,p=>
+                {
+                    var search=p.Children.OfType<Grid>().Single().Children.OfType<TextBox>().Single();
+                    var tree=p.Children.OfType<TreeView>().Single();
+                    Require(tree.Items.Count==2,"folder and root leaf");
+                    search.Text="nothing here";
+                    Require(tree.Items.Count==0 && !Default(p).IsEnabled,"empty search retains a choice");
+                    search.Text="лето утро";
+                    var group=(TreeViewItem)tree.Items[0];
+                    var sub=(TreeViewItem)group.Items[0];
+                    Require(group.IsExpanded && sub.IsExpanded && sub.Items.Count==1,"nested search results");
+                    Require(((TreeViewItem)tree.SelectedItem).Tag==state.Presets[1],"search selected wrong leaf");
+                    Require(p.Children.OfType<TextBlock>().Any(t=>t.Text=="ISO 640" && t.IsVisible),"missing notes");
+                    Require(p.Children.OfType<TextBlock>().Any(t=>t.Text.Contains("R +3") && t.Text.Contains("B 0")),"missing WB preview");
+                    Click(Default(p));
+                });
+                Click(browse);
+                Require(shell.Active.Red==3 && shell.Active.Folder==state.Presets[1].Folder,"loaded the same name from root");
+                NextDialog(shell,p=>
+                {
+                    p.Children.OfType<Grid>().Single().Children.OfType<TextBox>().Single().Text=" Мои / Плёнка / Цвет ";
+                    Click(Default(p));
+                });
+                Click(actions.Single(b=>(b.Content as string)=="Сохранить как…"));
+                Require(state.Presets.Count==3 && state.Presets[2].Folder=="Мои/Плёнка/Цвет","save in new folder");
+                NextDialog(shell,p=>
+                {
+                    NextDialog(shell,edit=>
+                    {
+                        var folder=edit.Children.OfType<Grid>().Single().Children.OfType<TextBox>().Single();
+                        folder.Text="";
+                        Require(!Default(edit).IsEnabled,"move onto existing preset");
+                        edit.Children.OfType<TextBox>().Single().Text="Личный";
+                        var tree=edit.Children.OfType<TreeView>().Single();
+                        var root=(TreeViewItem)tree.Items[0];
+                        root.Items.OfType<TreeViewItem>().Single(i=>(string)i.Tag=="Мои").IsSelected=true;
+                        Require(folder.Text=="Мои","choose existing folder");
+                        Click(Default(edit));
+                    });
+                    Click(p.Children.OfType<Button>().Single(b=>(b.Content as string)=="Переименовать или переместить…"));
+                });
+                Click(actions.Single(b=>(b.Content as string)=="•••"));
+                var saved=Store.LoadWorkspace();
+                Require(saved.FindPreset("Мои","Личный").Red==3 && saved.FindPreset("","Утро").Red==1 &&
+                    saved.FindPreset("Мои/Плёнка/Цвет","Утро")==null,"move changed wrong preset");
+                Require(shell.Active.Name=="Личный" && shell.Active.Folder=="Мои","stale loaded copy");
+                Console.WriteLine("Preset folders OK: nested search, notes, save, move, collision and reload.");
+            }
+            finally
+            {
+                win.Close();
+                Store.Root=before;
+                Directory.Delete(tempRoot,true);
+            }
+        }
+    }
+}

@@ -1,0 +1,237 @@
+# Kadr RAW 0.7.0 · Windows x64
+
+**Made by photographers, for photographers.**
+
+Kadr RAW is a free, open-source app for FUJIFILM photographers. Pick your best shots, compare film recipes on the same photo, and develop a whole series using the camera’s image processor.
+
+[Project website](https://kn-develop.github.io/kadr-raw/en/) · [Compatibility](#compatibility) · [Latest release](https://github.com/KN-develop/kadr-raw/releases/latest) · [Questions and bug reports](https://github.com/KN-develop/kadr-raw/issues) · [Руководство на русском](README.md)
+
+© 2026 Николай Иванов · [MIT License](LICENSE.txt)
+
+Send suggestions, camera compatibility questions and bug reports to the developer at [n_13@bk.ru](mailto:n_13@bk.ru). For bug reports, please include the app version, camera model and steps to reproduce the issue.
+
+## Compatibility
+
+Version 0.7.0 supports USB connections only to the **FUJIFILM X-T30 II**. Without a camera, you can browse and cull RAF and JPEG files and create, import, and save recipes on your computer.
+
+| Camera | Status | USB features |
+| --- | --- | --- |
+| FUJIFILM X-T30 II | ✅ Tested | Preview, RAF-to-JPEG development, reading and writing C1–C7 banks |
+
+## Installation and launch
+
+Choose a folder you can write to. The app stores settings and recipes in the `data` subfolder next to `KadrRAW.exe`. If your previous version stored them in AppData, [transfer your data before the first launch](#local-data).
+
+- **[Download the installer](https://github.com/KN-develop/kadr-raw/releases/latest/download/KadrRAW-Setup-x64.exe)**. Run `KadrRAW-Setup-x64.exe` and choose a folder. The default is `%USERPROFILE%\Kadr RAW`. Setup creates a Start menu shortcut and offers to add a desktop shortcut.
+- **[Download the portable ZIP](https://github.com/KN-develop/kadr-raw/releases/latest/download/KadrRAW-Windows-x64.zip)**. Extract `KadrRAW-Windows-x64.zip` to a folder such as `D:\app` and open **KadrRAW.exe**.
+
+Both versions use .NET Framework 4.8 or later and the built-in Windows Portable Devices driver. Neither requires administrator privileges or a network connection.
+
+On a fresh installation, **My recipes** is empty. To add a recipe, save your current settings or click **Import** and choose a file. The app never installs recipe collections or searches for X RAW Studio profiles automatically.
+
+## Interface language
+
+Click the gear in the upper-right corner. Under **Interface language**, select **English** or **Русский** and click **Save**. If the interface is in Russian, select **English** in the first drop-down and click **Сохранить**. The language changes immediately and persists after you restart the app. Wait for any USB operation to finish before switching languages.
+
+New installations start in English on English-language Windows and in Russian otherwise. Transferring settings from the Russian-only version preserves the Russian interface. Switching languages preserves filenames and the names of folders, recipes and camera banks.
+
+## License
+
+Kadr RAW is distributed under the [MIT License](LICENSE.txt). You can use it free of charge for personal and commercial purposes. You may study and modify the code, build the app, and publish, distribute, or sell copies, including modified versions.
+
+Include the copyright notice and license text in all copies or substantial portions of the software. The software is provided without warranty. These terms apply to the software and its documentation. Your photos and recipes remain yours.
+
+The full license text is available in English in `LICENSE.txt` and under **F1 → MIT License**. This summary is for reference.
+
+## Culling without a camera
+
+1. In **Folders** on the left, click an arrow to expand a branch or click a folder name to view its photos. You can also press **Ctrl+O** or drag a folder or photo into the window. The folder tree shows the current folder. Click the circular arrow to refresh the tree.
+2. Click a thumbnail or use the arrow keys. To select multiple files, click the boxes in the upper-left corners of the thumbnails. **Ctrl+click** adds or removes a single file, **Shift+click** selects a range, and **Ctrl+Shift+click** adds a range to the selection. In the filmstrip, check marks identify selected files and a bright border marks the current photo.
+3. Under **Apply label** on the right, choose a color for the entire selection. **Ctrl+Z** restores all previous labels in one step. **Advance after labeling** moves to the next photo only when a single file is selected.
+4. In **Cull**, press **Delete** or click **Move to Recycle Bin…** at the bottom right. Review the file list and confirm once for the entire selection. A paired file moves only if you select it too. To skip the prompt next time, select **Don’t ask again** and confirm. To bring back the prompt, click the gear in the upper-right corner, enable **Confirm before deleting photos**, and click **Save**.
+5. Switch to **Develop**. Your filters and selection stay in place. The top bar shows the total number of selected files and how many are RAF files. In full screen, the selection count stays above the photo.
+
+### Filters and paired photos
+
+**Filters** is at the bottom of the left panel. Above it, **Cull** shows the folder tree and **Develop** shows the histogram and shooting information. Click the arrow in the header to collapse the left panel. While the panel is collapsed, you can still access the filters at the top.
+
+Drag the vertical dividers on either side of the photo to resize the left and right panels. Drag the horizontal divider above **Filters** to adjust the height of each section.
+
+Drag the **top edge of the filmstrip** up to enlarge the thumbnails or down to fit more photos. Both modes share the same filmstrip and panel sizes. The app remembers them between sessions. In a small window, the app temporarily limits their size to leave room for the photo.
+
+Choose **RAF** or **JPEG** (both `.jpg` and `.jpeg`). You can also select multiple colors and **Unlabeled**. For example, selecting RAF, red, and green leaves only red- and green-labeled RAF files in the filmstrip. Label counts reflect the selected file type, and file type counts reflect the selected labels. Only visible files stay selected after filtering. Click a filter again to clear it. Click **All** or open another folder to clear all filters.
+
+A turquoise line connects adjacent thumbnails of a RAF file and its JPEGs. For example, `DSCF0001.RAF`, `DSCF0001.JPG`, and `DSCF0001_1.jpg` form one group. The app also recognizes suffixes such as `_2`, `_3`, and so on. When you open a folder, exact filename matches take priority. If a filter hides a paired file, the chain icon remains visible. Hover over the icon to see the filenames. You can select and label each file independently.
+
+### Restoring a deleted photo
+
+After moving a file, the app tells you where it went. In the Windows Recycle Bin, select **Restore**. On a memory card or when the Windows Recycle Bin is unavailable, open the **Kadr RAW Trash** subfolder in the original photo folder and move the file back. The app adds a number if a filename is already in use. Photos in this subfolder still take up space on the drive or card. Reopen the original folder to see the restored photo in the filmstrip. Ctrl+Z only undoes label changes.
+
+| Shortcut | Action |
+| --- | --- |
+| F2 / F3 | Cull / Develop |
+| ← / →, Home / End | Go to the previous / next photo or the first / last photo |
+| Shift + ← / →, Shift + Home / End | Extend or shrink the selected range |
+| Ctrl+A / Ctrl+D | Select all visible files / clear the selection |
+| Esc or click the selection count | Keep only the current photo selected. In full screen, Esc first returns to the normal window |
+| 6, 7, 8, 9, 5 | Apply a red, yellow, green, blue, or purple label, respectively. These keys also work with Ctrl |
+| 0 / Ctrl+Z | Remove the label / undo the last label change in the current folder |
+| Delete | In Cull, move the selected files to the Recycle Bin |
+| Mouse wheel over the filmstrip | Scroll thumbnails left or right without changing the current photo |
+| Z or double-click | Toggle between Fit and 100%. Scroll over the main photo to zoom and drag to pan when zoomed in |
+| F11 / Esc | Enter / exit full screen |
+| Ctrl+S | Save a named recipe in Develop |
+| Enter or Ctrl+E | Develop the selected RAF files and save JPEGs alongside the originals |
+| Shift+Enter / hold Space | Generate a preview using the camera / compare with the embedded preview |
+| C | Open Crop for the current RAF file |
+| X / Alt+A / O | In Crop, swap width and height, lock the aspect ratio, or cycle through grids |
+| Enter / Esc in Crop | Apply the crop / cancel changes |
+| F1 | Help |
+
+## Settings for the current photo
+
+When you open a photo or switch to another one, the app deselects C1–C7 and reads the settings from the selected file's metadata. The filename appears below the bank buttons. Missing or unrecognized settings default to **As shot**. Exposure compensation for development starts at 0 EV because the RAW file already reflects the exposure used when shooting.
+
+You can edit a photo and load local recipes without selecting a bank. To keep your settings before moving on, click **Save as…**. When you return to the photo, the app shows the original file settings again. Click **Restore settings from file** to restore them without switching photos. To work with a bank, click C1–C7. To apply the same bank to the next photo, click its button again.
+
+## Crop
+
+1. Select a RAF file in **Develop** and click **Crop** or press **C**. You can set the crop before or after generating a preview. The editor shows the entire photo, including any areas you cropped out earlier.
+2. Crop freely, keep the original aspect ratio, choose a preset, or enter your own ratio. Click the lock to keep the current ratio. Click **⇄** or press **X** to switch the crop between portrait and landscape.
+3. Drag the edges or corners of the crop box. Hold **Alt** to resize from the center or **Shift** to temporarily resize freely. Drag inside the box or use the arrow keys to move it. Hold **Shift** with the arrow keys to move in larger steps.
+4. To straighten the photo, drag outside the box, use the slider, or enter an angle from −45° to +45°. Click **Straighten along a line** and draw along the horizon or a vertical edge. You can also rotate in 90° steps, flip the image, and display grids. The output JPEG dimensions appear below the aspect ratio controls.
+5. Click **Apply**, press **Enter**, or double-click inside the box. Click **Cancel** or press **Esc** to restore the previous crop. Apply changes before switching photos. To remove the crop, choose **Reset → Apply**.
+
+Each RAF file keeps its own crop, including during batch development. The app applies the crop on the PC to the image returned by the camera. The embedded preview and the comparison view you see while holding Space show the same area. Cropped JPEGs are re-encoded at quality 97. With no crop, the app saves the camera's JPEG without re-encoding it.
+
+When you apply a crop, the app saves the settings in `data\crops\<key>.kadr.xmp`. The key depends on the full path to the RAF file. When transferring your work to another computer, copy the `data` folder and preserve the photos' full paths, including drive letters and filenames, and modification dates. Moving or renaming a RAF file breaks the link to its saved crop. The app reports a mismatch if the file size or modification date changes.
+
+If there is no crop in `data\crops`, the app can read a sidecar from an earlier version, such as `DSCF0001.RAF.kadr.xmp` alongside the photo. **Reset → Apply** overrides that crop as well. The original sidecar and any Adobe sidecar such as `DSCF0001.xmp` stay untouched.
+
+## My recipes
+
+In **Develop**, open **My recipes**. You can work with the current photo's settings or one of the PC banks, C1–C7.
+
+1. To create a recipe, adjust the development settings and click **Save as…** or press **Ctrl+S**. Enter a name and, optionally, a folder. For example, `Portraits / Studio` creates a nested folder. Leave the folder field blank to save the recipe at the top level.
+2. To add previously saved recipes, click **Import** and select one or more `.kadr` or `.fp1` files. If a recipe with the same name already exists in the same folder, the new copy gets a number. The original files and your current settings stay unchanged.
+3. To search, click the recipe name next to **Load**. Enter words from the path or name. Below the tree, you can check the film simulation, white balance, and shift. Click **Load**, press Enter, or double-click a recipe to apply it. Click **Select** to choose a recipe for use with the **•••** menu without applying it.
+4. To share a saved recipe, choose **••• → Export selected recipe to .kadr**. To save the current photo or bank settings, choose **Export settings to .kadr**. The default destination is `data\exports`. You can choose a different folder. The file includes the path within the library and all 14 white balance (WB) shift pairs.
+
+Recipes in different folders can share a name. Choose **••• → Rename or move…** to change the name or folder. Empty folders disappear automatically. Removing a recipe from the library leaves PC banks and previously exported files intact.
+
+### Upgrading an existing library
+
+If your recipes are still inside `data\workspace.json`, the first time the app opens that file it creates a backup named `workspace.v1.json` and moves the recipe library to `presets.json`. If it finds a complete, unmodified collection bundled with an earlier release, it asks once whether to keep that collection. Click **No** to keep only your own recipes. All other entries and PC banks are preserved either way. If the old collection is incomplete or has been edited, the app keeps the entire library to preserve your changes.
+
+## One recipe, a separate shift for each WB mode
+
+**C1–C7** under **PC banks** are working copies on your computer. The app automatically saves edits only on the PC. Each bank holds its own settings and all 14 red/blue (R/B) shift pairs, with values from −9 to +9. **As shot** uses the value from the RAF file and keeps the stored pairs intact. Custom 1–3 select the corresponding modes on the camera. Recipe files do not transfer custom WB reference measurements between camera bodies.
+
+To check that the app remembers the shifts, select C1 and set Auto to R +4, B −5. Then set Daylight to R −2, B +6. Switch back to Auto and you'll see +4 and −5 again. Click **All WB modes** to see a table of all pairs. In color temperature mode, the app also saves the Kelvin value separately.
+
+- **Save as…** creates an independent copy of the settings. If you save under the same name in the same folder again, the app asks before replacing the recipe. The seven PC banks place no limit on how many recipes you can save.
+- **Load** applies a recipe to the current photo or the PC bank you explicitly selected. Editing a PC bank leaves the saved recipe unchanged.
+- **••• → Use only WB from the selected recipe** copies the active mode, its shift, and the temperature for Kelvin mode. You can combine different versions of a recipe this way and then save the result.
+- **••• → Read current WB from camera via USB** reads the R/B pair and mode from the bank currently accessible over USB. In Kelvin mode, it also reads the temperature. The app shows the source bank number and values before copying them. The other 13 pairs in the local recipe stay intact. The app sends no commands to switch or write camera banks.
+
+FP1 stores one active shift pair. On import, the remaining pairs start at zero. DR Auto uses the value from the photo. The app disables D Range Priority and uses manual highlight and shadow settings, so a profile that had D Range Priority enabled may look different. Import supports the development settings available in the editor. Rotation and output format settings from FP1 are ignored.
+
+## Camera banks and local copies
+
+The first time you open **Develop**, the app reads the C1–C7 names and settings from the connected X-T30 II. Click **Check USB** or **↻** to read them again. The **Camera banks** section shows the names from the camera. When the camera is disconnected, the last copy remains available. The app automatically updates PC banks that have no local edits with the corresponding camera settings.
+
+1. Select a named bank and click **Apply on PC**. The app copies its settings to the PC bank with the same number. It uses the camera's active R/B pair and keeps local shifts for the other modes. Use the C1–C7 buttons to switch quickly between working copies.
+2. Click **Save as…** or press Ctrl+S to create a named recipe on your computer. Saving on the PC and developing photos leave the camera's shooting banks unchanged.
+3. To transfer settings to the camera, select a PC bank from C1 to C7 and click **Write to camera…**. Check the destination bank number and name. A new name can contain up to 25 printable ASCII characters, including Latin letters, digits, and spaces. Click **Write to C… and verify** to confirm.
+4. Before writing, the app saves a local copy of the available settings for the selected bank in `data\backups`. If the camera bank has changed since the last read, the app cancels the write. It reads the settings back, compares them with the expected values, and tries to restore changed fields if an error occurs. If the connection drops, check the settings on the camera.
+
+The camera receives the active WB mode and one R/B pair, plus the temperature in Kelvin mode. The shifts for the other modes stay intact on the camera. The local recipe holds all 14 pairs. A bank backup covers only the settings the app could read and the active pair. It cannot replace a full camera backup. The app skips “As shot” values, RAW development exposure compensation, JPEG format, and lens correction when writing to a shooting bank. Setting the dynamic range (DR) or tones manually disables D Range Priority.
+
+## Preview and exposure
+
+Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure compensation in 1/3 EV steps from −2 to +3 EV. Examples include −2/3, +1/3, and +1 2/3 EV. Previously saved values remain compatible.
+
+- Click **Preview** or press **Shift+Enter** to develop a preview of the current RAF file using the camera. As you make further edits, the last result stays on screen with the message “Settings changed.” To preview a photo in a mixed selection, make a RAF file the current photo.
+- Hold **Space** to see the embedded RAF preview at the same zoom level and position. If a new automatic preview arrives while you hold Space, the app keeps it in memory. Release Space to see the latest available result.
+- The **Histogram** on the left shows the RGB distribution of the visible image and updates as you compare versions. Below it are the original photo's focal length, aperture, shutter speed, ISO, camera, lens, dimensions, and date. Click the arrow next to the heading to collapse or expand the panel. The app remembers its state.
+- Enable **Auto preview** using the checkbox above the preview button. It is off by default. When you turn it on, the camera develops the current RAF file and updates the result whenever you change a setting, choose a PC bank, or apply a recipe. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The previous result stays visible until the new one is ready. The app discards outdated results.
+- Click **Reset preview** above the photo to return to the embedded RAF preview while keeping your settings. Resetting the preview or switching photos prevents a pending result from appearing. Any USB transfer already in progress finishes normally. Clearing the checkbox stops automatic updates and leaves the last displayed result on screen.
+
+## Developing photos over USB
+
+1. Close X RAW Studio and any other apps using the camera. Charge the battery. On the X-T30 II, select **USB RAW CONV./BACKUP RESTORE** in the connection settings, connect a USB data cable, and turn on the camera.
+2. Click **Check USB**. The app opens a session, reads the camera mode, and refreshes the banks. Even if the check succeeds, the camera may reject a particular RAF file or combination of settings.
+3. Select a RAF file taken with this camera. If needed, click **Preview** or enable **Auto preview**. Generating a preview leaves the photo folder and the camera's shooting banks untouched.
+4. Click **Save JPEG alongside RAF** or press Enter to save a JPEG in the original folder and select it in the filmstrip. If a JPEG with that name already exists, the app adds `_1`, then `_2`, and so on. Click **Back to RAF** to resume editing the original. Click **…** next to the main button to choose another folder.
+5. Click **Develop selected RAFs** or press Enter to apply the selected bank or recipe to every selected RAF file. If you edited individual settings without selecting a bank, the app applies only those changes and takes the remaining settings from each RAF file. It skips JPEGs. Before starting, check the RAF count, settings, and destination folder. Your selection and current photo stay in place after batch development.
+6. **Filtered** processes every RAF file in the current filmstrip, including files outside the selection. With no filters active, this includes all RAF files in the open folder. Developing a single photo clears the filters to show the result. Batch development keeps the filters in place. Click **All** to see all new JPEGs.
+7. To interrupt a batch, click **Stop after this photo**. Keep the camera on and the cable connected during transfers.
+
+The camera produces JPEG Fine images at L 3:2, 6240 × 4160, in sRGB. Cropping changes the output dimensions. HDR is unsupported. If you select a higher DR than the original allows, the app uses the maximum available for that photo and displays a notice. The recipe stays unchanged. An error stops the batch. If USB communication fails, check the connection mode, cable, camera model, RAF compatibility, and other apps using the camera. For troubleshooting, save the error message, including the command or field number.
+
+For each request, the app sends the original RAF file to the camera, reads the profile, applies the changes, and checks the response before starting development. It sends only the active R/B pair. Development leaves the camera's C1–C7 shooting banks intact. The app checks the list of camera objects before and after development. Once it has saved and verified the result locally, it removes only the temporary JPEG created for that request. The app never substitutes the embedded preview for the developed image.
+
+## Local data
+
+Each copy of Kadr RAW uses its own `data` folder next to `KadrRAW.exe`, even when launched from a shortcut. You can move this folder with the app. Kadr RAW never reads or writes settings in AppData.
+
+**Upgrading from an older version.** Before the first launch, close Kadr RAW, create an empty `data` folder next to `KadrRAW.exe`, and copy the contents of `%LOCALAPPDATA%\KadrRaw` into it. Check that `workspace.json` is directly inside `data`. If `data` already contains files, set them aside first. The app does not merge profiles automatically.
+
+Files and folders appear in `data` as you use the app.
+
+- `workspace.json` stores the interface language, PC banks, the last folder and photo, culling and preview settings, and panel sizes and states. It also tracks the size and position of the main window and whether it was maximized.
+- `presets.json` stores your recipe library and folder structure. The app creates this file when you save or import recipes or migrate an existing library. Browsing photos and changing panel settings leave it untouched.
+- `workspace.json.bak` and `presets.json.bak` hold the previous saved versions of the corresponding files.
+- `labels` stores color labels by folder path and filename. Original photo metadata stays unchanged. Labels do not automatically follow files when you move or rename them.
+- `crops` holds crop settings for individual RAF files.
+- `backups` holds camera bank backups. The default folder for exporting recipes is `exports`.
+- `proof` holds temporary preview JPEGs. The app deletes its copy after reading it successfully. Finished JPEGs go alongside the RAF files or in the folder you choose.
+
+**Updates and backups.** Close the app and copy `data` to a safe place. Run the new installer and select the existing folder. For the portable ZIP, replace only `KadrRAW.exe`, `README.md`, `README.en.md`, and `LICENSE.txt`. Both methods preserve `data`. To share the app, distribute the installer or ZIP. Your working folder contains personal data.
+
+## Uninstalling
+
+Close Kadr RAW. In Windows Settings, find **Kadr RAW** in the list of installed apps and click **Uninstall**. Both boxes are unchecked by default, keeping all data for reinstallation. You can select either or both before confirming.
+
+- **Delete application settings** removes `data\workspace.json` and `workspace.json.bak`, including the C1–C7 working banks on your PC.
+- **Delete saved recipes (presets)** removes `data\presets.json` and `presets.json.bak`. Selecting it warns you that deletion cannot be undone. Choose **No, keep recipes** or close the warning to uncheck the box. Even after **Yes, delete**, the files stay in place until you confirm the uninstall.
+
+Photos, labels, crops, exported recipes, camera bank backups, and older archives such as `workspace.v1.json` are always kept. You can remove the portable ZIP version manually and keep its `data` folder.
+
+## Building and testing
+
+Extract `KadrRAW-Source.zip` and open PowerShell in the project folder. Building requires Windows x64 and .NET Framework 4.8 with its built-in Framework64 compiler, csc.exe. WPF tests require an interactive desktop.
+
+Only `-Installer` requires [Inno Setup](https://jrsoftware.org/inno-setup/downloads) 7 (tested with 7.1.1) or 6.6 and later. If the script cannot find the compiler, add `-IsccPath 'D:\Tools\Inno Setup 7\ISCC.exe'` with your own path.
+
+| Command | Result |
+| --- | --- |
+| `.\build.ps1` | Builds `build\KadrRAW.exe` |
+| `.\build.ps1 -Test` | Builds the app and runs the tests |
+| `.\build.ps1 -Test -Package` | Creates `dist\KadrRAW-Windows-x64.zip` and `dist\KadrRAW-Source.zip` after the tests pass |
+| `.\build.ps1 -Installer` | Creates `dist\KadrRAW-Setup-x64.exe` |
+| `.\build.ps1 -Install -InstallDir 'D:\app'` | Copies the four portable release files to the specified folder |
+| `.\build.ps1 -Test -Package -Installer -Install` | Runs the tests, creates both archives and the installer, then updates the portable copy in `..\app` |
+
+Close the copy you are updating before using `-Install`. This switch copies files without running Setup or registering the app with Windows. It preserves `data` and defaults to `..\app` next to the repository. Launching from `build` uses a separate `build\data` folder.
+
+### Repository layout
+
+- `src/Shell.cs` and `src/Shell.xaml` define the main window and its layout. `src/UI` contains the panels, dialogs, culling tools, and development controls. The English translation is in `src/Languages/en.json`.
+- `src/Camera` handles USB communication, camera banks, and development. `src/Photos` handles photo loading, metadata, and the Recycle Bin. `src/Crop` implements cropping.
+- `src/Recipes` contains the data models and FP1 importer. `src/Storage/Store.cs` defines the data path and handles saving settings.
+- `tests` groups tests by feature. `installer/KadrRAW.iss` is the installer script. `build` holds the compiled app, test executable, and screenshots. `dist` holds the release archives and installer.
+
+Tests cover an empty library, manual import, saving, search, migration from the old format, and restarting the app, among other scenarios. Test photos and USB responses are synthetic. The transport test lists devices without sending commands to the camera.
+
+## Technical references
+
+- [ExifTool, FujiFilm tags](https://exiftool.sourceforge.net/TagNames/FujiFilm.html)
+- [Adobe, cropping and rotating images in Camera Raw](https://helpx.adobe.com/camera-raw/desktop/edit-and-enhance-images/crop-rotate-and-geometry/rotate-crop-retouch-images-camera.html)
+- [FUJIFILM X-T30 II specifications](https://fujifilm-dsc.com/en-int/manual/x-t30-2/technical_notes/spec/index.html)
+- [Microsoft, reading PTP device properties with WPD](https://learn.microsoft.com/en-us/windows/win32/wpd_sdk/issuing-the-getdevicepropvalue-command)
+- [The RAF format in libopenraw](https://libopenraw.pages.freedesktop.org/formats/raf/)
+- [Research on the FUJIFILM RAW conversion protocol](https://github.com/zgrimz/fujifilm-ptp-reference/blob/main/docs/05-raw-conversion.md)
+- [D185 profile structure](https://github.com/zgrimz/fujifilm-ptp-reference/blob/main/docs/06-conversion-profile.md) and [parameter codes](https://github.com/zgrimz/fujifilm-ptp-reference/blob/main/docs/03-encodings.md)
+
+Kadr RAW is independent of FUJIFILM. USB operation has been tested on the X-T30 II. Other firmware versions may behave differently.

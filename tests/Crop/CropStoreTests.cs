@@ -1,0 +1,139 @@
+using System;
+using System.IO;
+using System.Linq;
+
+namespace RawDesk
+{
+    internal static class CropStoreTests
+    {
+        static void Require(bool ok,string reason)
+        {
+            if(!ok) throw new Exception("Crop store: "+reason);
+        }
+        static void Reject(Action action,string reason)
+        {
+            try { action(); }
+            catch(InvalidDataException) { return; }
+            throw new Exception("Crop store accepted "+reason);
+        }
+        static void Protected(string raw,string reason)
+        {
+            string path=CropStore.PathFor(raw);
+            byte[] original=File.ReadAllBytes(path);
+            Reject(()=>CropStore.Read(raw),reason);
+            Reject(()=>CropStore.Save(raw,new Crop()),"overwriting "+reason);
+            Require(original.SequenceEqual(File.ReadAllBytes(path)),"damaged "+reason);
+        }
+        static void Run(string root)
+        {
+            string raw=Path.Combine(root,"снимок №1.RAF"),path=CropStore.PathFor(raw);
+            string adobe=Path.ChangeExtension(raw,".xmp");
+            File.WriteAllText(raw,"raw");
+            File.WriteAllText(adobe,"existing XMP");
+            Require(Path.GetDirectoryName(path)==Path.Combine(Store.Root,"crops") &&
+                path==CropStore.PathFor(raw.ToUpperInvariant()) && CropStore.Read(raw).IsEmpty,"portable crop path");
+            CropStore.Save(raw,new Crop());
+            Require(!File.Exists(path),"reset created a file");
+
+            var crop=new Crop { Left=.125,Top=.2,Width=.625,Height=.8,Angle=-45,Turns=3,
+                FlipX=true,FlipY=true,Aspect="3:2 & «свой»" };
+            CropStore.Save(raw,crop);
+            var read=CropStore.Read(raw);
+            Require(read.Left==crop.Left && read.Top==crop.Top && read.Width==crop.Width &&
+                read.Height==crop.Height && read.Angle==-45 && read.Turns==3 &&
+                read.FlipX && read.FlipY && read.Aspect==crop.Aspect,"round trip");
+            crop.Angle=45; crop.FlipX=false;
+            CropStore.Save(raw,crop);
+            read=CropStore.Read(raw);
+            Require(read.Angle==45 && !read.FlipX && read.FlipY,"atomic replace");
+            string valid=File.ReadAllText(path);
+            foreach(var bad in new[] {
+                new Crop{Left=double.NaN}, new Crop{Height=double.PositiveInfinity},
+                new Crop{Angle=double.NegativeInfinity}, new Crop{Width=0}, new Crop{Height=-1},
+                new Crop{Top=.25,Height=.8}, new Crop{Left=.5,Width=.6}, new Crop{Turns=-1},
+                new Crop{Turns=4}, new Crop{Angle=-45.1}, new Crop{Angle=46}, new Crop{Aspect=new string('x',33)}
+            }) Reject(()=>CropStore.Save(raw,bad),"invalid crop");
+            Require(File.ReadAllText(path)==valid,"invalid save changed a valid file");
+
+            string[] malformed={
+                "<xmp/>","<broken",new string('x',20000),"<!DOCTYPE x:xmpmeta [<!ENTITY v '1'>]>"+valid,
+                valid.Replace("kadr:Version=\"1\"","kadr:Version=\"2\""),
+                valid.Replace("kadr:Version=","kadr:Extra=\"foreign\" kadr:Version="),
+                valid.Replace("kadr:Left=\"0.125\"","kadr:Left=\"NaN\""),
+                valid.Replace("kadr:Height=\"0.8\"","kadr:Height=\"1.1\""),
+                valid.Replace("kadr:Turns=\"3\"","kadr:Turns=\"999999999999\"")
+            };
+            foreach(string text in malformed)
+            {
+                Require(text!=valid,"fixture did not modify the XMP");
+                File.WriteAllText(path,text);
+                Protected(raw,"unrecognized or invalid XMP");
+            }
+            File.WriteAllText(path,valid);
+            DateTime stamp=File.GetLastWriteTimeUtc(raw);
+            File.SetLastWriteTimeUtc(raw,stamp.AddMinutes(-2));
+            Protected(raw,"timestamp changed");
+            File.WriteAllText(raw,"new raw");
+            File.SetLastWriteTimeUtc(raw,stamp);
+            Protected(raw,"length changed");
+            File.WriteAllText(raw,"raw");
+            File.SetLastWriteTimeUtc(raw,stamp);
+            CropStore.Save(raw,new Crop());
+            Require(CropStore.Read(raw).IsEmpty,"reset");
+            Require(File.ReadAllText(raw)=="raw" && File.ReadAllText(adobe)=="existing XMP","source or Adobe XMP changed");
+            Require(Directory.GetFiles(root).Length==2 && Directory.GetFiles(Path.GetDirectoryName(path)).Length==1,
+                "unexpected sidecar or temporary file");
+
+            var other=Path.Combine(Directory.CreateDirectory(Path.Combine(root,"other")).FullName,Path.GetFileName(raw));
+            File.Copy(raw,other);
+            File.SetLastWriteTimeUtc(other,stamp);
+            CropStore.Save(other,crop);
+            Require(CropStore.PathFor(other)!=path && !CropStore.Read(other).IsEmpty && CropStore.Read(raw).IsEmpty,
+                "same filename in another folder shared the crop");
+
+            string legacy=other+".kadr.xmp",local=CropStore.PathFor(other);
+            File.Move(local,legacy);
+            var original=File.ReadAllBytes(legacy);
+            Require(CropStore.Read(other).Angle==45 && !File.Exists(local),"legacy read changed storage");
+            CropStore.Save(other,new Crop());
+            Require(File.Exists(local) && CropStore.Read(other).IsEmpty,"reset did not override legacy XMP");
+            crop.Angle=15;
+            CropStore.Save(other,crop);
+            Require(CropStore.Read(other).Angle==15 && original.SequenceEqual(File.ReadAllBytes(legacy)),
+                "legacy XMP modified or preferred over portable crop");
+            File.WriteAllText(local,"<broken");
+            Protected(other,"damaged local crop with valid legacy XMP");
+            File.Delete(local);
+            File.SetLastWriteTimeUtc(other,stamp.AddMinutes(-2));
+            Reject(()=>CropStore.Read(other),"legacy XMP for another version of the RAF");
+            Reject(()=>CropStore.Save(other,new Crop()),"reset of a mismatched legacy XMP");
+            Require(!File.Exists(local) && original.SequenceEqual(File.ReadAllBytes(legacy)),"damaged mismatched legacy XMP");
+        }
+
+        internal static void Check()
+        {
+            string root=Directory.CreateDirectory(Path.Combine("build","crops-"+Guid.NewGuid().ToString("N"))).FullName;
+            string prior=Store.Root;
+            try
+            {
+                Store.Root=Path.Combine(root,"app","data");
+                Run(Directory.CreateDirectory(Path.Combine(root,"photos")).FullName);
+                Console.WriteLine("Crop store OK: portable XMP, legacy fallback, reset, folder isolation, identity and safe replace.");
+            }
+            finally
+            {
+                Store.Root=prior;
+                // Windows may briefly report a pending file deletion as a non-empty directory.
+                for(int attempt=0;;attempt++)
+                {
+                    try { Directory.Delete(root,true); break; }
+                    catch(IOException e)
+                    {
+                        if((e.HResult & 0xffff)!=145 || attempt>=5) throw;
+                        System.Threading.Thread.Sleep(60);
+                    }
+                }
+            }
+        }
+    }
+}

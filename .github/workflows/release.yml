@@ -1,0 +1,98 @@
+name: Windows build and release
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['docs/**']
+  pull_request:
+    paths-ignore: ['docs/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2025
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Fetch and verify the portable Inno Setup compiler
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP 'inno-7.exe'
+          $dir = Join-Path $env:RUNNER_TEMP 'InnoSetup'
+          Invoke-WebRequest 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $setup -MaximumRetryCount 3
+          if ((Get-FileHash $setup -Algorithm SHA256).Hash -ne '8A5A6711C3766A6E5FB74F280BA0E3551E719CE94538D901FDBD1F8F9920B3F0') {
+            throw 'Unexpected Inno Setup compiler checksum'
+          }
+          $result = Start-Process $setup -ArgumentList "/PORTABLE=1 /CURRENTUSER /VERYSILENT /NOICONS /SP- /NORESTART /SUPPRESSMSGBOXES /DIR=`"$dir`"" -PassThru -Wait -WindowStyle Hidden
+          if ($result.ExitCode -ne 0) { throw "Inno Setup extraction failed ($($result.ExitCode))" }
+
+      - name: Compile, run tests and build both editions
+        shell: pwsh
+        timeout-minutes: 12
+        run: |
+          .\build.ps1 -Test -Package -Installer -IsccPath "$env:RUNNER_TEMP\InnoSetup\ISCC.exe"
+
+      - name: Verify release files and write SHA-256 checksums
+        shell: pwsh
+        run: |
+          $version = [version]::Parse((Get-Item build/KadrRAW.exe).VersionInfo.FileVersion).ToString(3)
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and ($env:GITHUB_REF_NAME -cne "v$version" -or $version -notmatch '^\d+\.\d+\.\d+$')) {
+            throw "Tag must match the application version v$version"
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and !(Test-Path "releases/$version.md")) { throw 'Missing release notes' }
+          $zip = [IO.Compression.ZipFile]::OpenRead((Resolve-Path dist/KadrRAW-Windows-x64.zip))
+          try {
+            if (Compare-Object @('KadrRAW.exe','README.md','README.en.md','LICENSE.txt') $zip.Entries.FullName) {
+              throw 'The portable ZIP contains unexpected files or is incomplete'
+            }
+          } finally { $zip.Dispose() }
+          $files = 'KadrRAW-Setup-x64.exe','KadrRAW-Windows-x64.zip','KadrRAW-Source.zip'
+          $files | ForEach-Object {
+            $hash = (Get-FileHash "dist/$_" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $_"
+          } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+
+      - name: Save installer, portable ZIP, source and checksums
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KadrRAW-Windows-x64-${{ github.run_id }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 90
+          compression-level: 0
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: releases
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: KadrRAW-Windows-x64-${{ github.run_id }}
+          path: dist
+      - name: Publish the tested files to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          version="${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --latest \
+            --title "Kadr RAW $version · Windows x64" --notes-file "releases/$version.md" \
+            "dist/KadrRAW-Setup-x64.exe#Windows x64 · Installer (.exe)" \
+            "dist/KadrRAW-Windows-x64.zip#Windows x64 · Portable (.zip)" \
+            "dist/KadrRAW-Source.zip#Source and build scripts (.zip)" \
+            dist/SHA256SUMS.txt
