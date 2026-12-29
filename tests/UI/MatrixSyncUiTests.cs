@@ -1,0 +1,207 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Interop;
+using System.Windows.Threading;
+
+namespace RawDesk
+{
+    internal sealed class MatrixSyncUiTests
+    {
+        readonly CameraBankTests.Mock camera=new CameraBankTests.Mock();
+        readonly Workspace state=new Workspace();
+        Shell shell;
+        StackPanel editor;
+        Button connect;
+
+        static void Check(bool ok,string detail)
+        {
+            if(!ok) throw new Exception("WB sync UI: "+detail);
+        }
+
+        static T Find<T>(FrameworkElement root,string name) where T:FrameworkElement
+        {
+            var control=LogicalTreeHelper.FindLogicalNode(root,name) as T;
+            Check(control!=null,"missing "+name);
+            return control;
+        }
+
+        static void Click(Button button)
+        {
+            Check(button.IsVisible && button.IsEnabled,"unavailable "+button.Name);
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+
+        // The first dialog opens synchronously. The comparison opens later,
+        // after the background read, in another nested dispatcher loop.
+        void Drive(Button start,params Action<Window>[] steps)
+        {
+            int step=0;
+            Exception failure=null;
+            var owner=new WindowInteropHelper(shell.Win).Handle;
+            var timer=new DispatcherTimer {Interval=TimeSpan.FromMilliseconds(20)};
+            timer.Tick+=delegate
+            {
+                var dialog=shell.Win.OwnedWindows.Cast<Window>().FirstOrDefault(w=>w.IsVisible);
+                if(dialog==null)
+                {
+                    if(CameraConsentTests.CloseError(owner)) failure=new Exception("Unexpected camera error during "+start.Name);
+                    return;
+                }
+                try
+                {
+                    Check(step<steps.Length,"unexpected dialog "+dialog.Name);
+                    steps[step++](dialog);
+                }
+                catch(Exception e) { failure=e; if(dialog.IsVisible) dialog.Close(); }
+            };
+            timer.Start();
+            try
+            {
+                Click(start);
+                TestSuite.Wait(()=>connect.IsEnabled,"USB busy after "+start.Name);
+            }
+            finally { timer.Stop(); }
+            if(failure!=null) throw failure;
+            Check(step==steps.Length && camera.Selected==4,"incomplete dialog flow or changed selector after "+start.Name);
+        }
+
+        void Refresh()
+        {
+            var previous=state.Camera;
+            camera.Writes.Clear();
+            Drive(connect);
+            Check(state.Camera!=previous && camera.Writes.Count==0,"quick refresh switched WB modes or failed");
+        }
+
+        void Sync(string direction,bool all=false,bool cancel=false)
+        {
+            Drive(Find<Button>(editor,"SyncBalance"),scope=>
+            {
+                Check(scope.Name=="MatrixScope","missing bank selection");
+                var slots=Find<ComboBox>(scope,"MatrixSlots");
+                Check(slots.Items.Count==8 && slots.SelectedIndex==state.Active,"default bank or all-banks option");
+                if(all) slots.SelectedIndex=7;
+                Click(Find<Button>(scope,"ReadMatrices"));
+            },preview=>
+            {
+                Check(preview.Name=="MatrixPreview","missing WB comparison");
+                if(all) TestSuite.CaptureDialog(preview,"matrix-sync");
+                Click(Find<Button>(preview,direction));
+                var confirm=Find<Button>(preview,"ConfirmTransfer");
+                Check(preview.IsVisible && confirm.IsVisible && confirm.IsEnabled,"direction skipped confirmation");
+                if(cancel)
+                {
+                    Check(Find<TextBlock>(preview,"ResetWarning").IsVisible,"missing warning about clearing unknown pairs");
+                    preview.Close();
+                }
+                else Click(confirm);
+            });
+        }
+
+        void CheckBalance(int number,Recipe recipe)
+        {
+            var fields=camera.Values[number];
+            Check(recipe.WB==fields[0xD199] && recipe.Kelvin==fields[0xD19C],"mode or temperature C"+number);
+            foreach(int mode in Recipe.Modes)
+            {
+                var shift=recipe.Pair(mode);
+                var expected=camera.Pairs[number][mode];
+                Check(shift.R==expected[0] && shift.B==expected[1],"C"+number+" WB "+mode);
+            }
+        }
+
+        void Exercise()
+        {
+            for(int n=1;n<=7;n++)
+            {
+                camera.Values[n][0xD19C]=4000+n*100;
+                for(int i=0;i<Recipe.Modes.Length;i++)
+                    camera.Pairs[n][Recipe.Modes[i]]=new[]{(n+i)%19-9,(n+3*i)%19-9};
+            }
+            state.Banks[0]=new Recipe {Name="PC recipe",Film=11,WB=4,Red=4,Blue=-5};
+            shell=new Shell(state,()=>camera);
+            var win=shell.Win;
+            win.ShowInTaskbar=false; win.ShowActivated=false;
+            win.WindowStartupLocation=WindowStartupLocation.Manual; win.Left=-16000; win.Top=-16000;
+            win.WindowState=WindowState.Normal; win.Width=1344; win.Height=904;
+            win.Show();
+            editor=shell.Q<StackPanel>("EditPane");
+            connect=shell.Q<Button>("Connect");
+            Click(shell.Q<Button>("Convert"));
+            Refresh();
+            shell.Active.WB=2;
+            shell.SetPair(4,-9);
+            var frame=Store.Encode(shell.Active);
+            var original=Store.Encode(state.Banks);
+            var backups=Path.Combine(Store.Root,"backups");
+            Sync("ToCamera",cancel:true);
+            Check(Store.Encode(state.Banks)==original && camera.Values[1][0xD199]==0x8021 &&
+                camera.Writes.Count>0 && camera.Writes.All(code=>code==0xD199),"cancel changed a bank");
+            Check(!Directory.Exists(backups) || !Directory.EnumerateFiles(backups).Any(),"backup before confirmation");
+
+            Sync("ToPC",all:true);
+            Check(Store.Encode(shell.Active)==frame,"WB import discarded the current frame edits");
+            for(int n=1;n<=7;n++) CheckBalance(n,state.Banks[n-1]);
+            Check(state.Banks[0].Name=="PC recipe" && state.Banks[0].Film==11 &&
+                camera.Writes.All(code=>code==0xD199),"import replaced other fields or wrote camera settings");
+            Check(Directory.GetFiles(backups,"*.kadr").Length==7 &&
+                Store.Encode(Store.LoadWorkspace().Banks)==Store.Encode(state.Banks),"missing PC backups or saved shifts");
+
+            shell.Switch(0);
+            shell.SetPair(7,-8);
+            var edited=Store.Encode(state.Banks);
+            Refresh();
+            Check(Store.Encode(state.Banks)==edited,"quick refresh discarded local edits or inactive shifts");
+
+            bool outside=false;
+            camera.BeforeScalarWrite=(code,value)=> { if(camera.Selected!=1) outside=true; };
+            var local=state.Banks[0];
+            local.Kelvin=6200; local.Pair(4).R=-7;
+            Sync("ToCamera");
+            CheckBalance(1,local);
+            Check(camera.Names[1]=="First" && camera.Values[1][0xD192]==17 && !outside,"WB-only write leaked into other fields or banks");
+            var backup=Store.Import(Directory.GetFiles(backups,"*-USB-C1.kadr").Single());
+            Check(backup.Name=="First" && backup.Kelvin==4100 && backup.Pair(4).R==-5,"missing original C1 matrix");
+
+            local.Pair(4).B=8; local.Kelvin=4800;
+            Drive(Find<Button>(editor,"SaveCamera"),write=>
+            {
+                Check(write.Name=="WriteBank","missing bank write dialog");
+                var full=Find<CheckBox>(write,"IncludeMatrix");
+                Check(full.IsChecked==false && full.IsEnabled,"full write must be opt-in");
+                full.IsChecked=true;
+                full.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                Click(Find<Button>(write,"CommitBank"));
+            },preview=>
+            {
+                Check(preview.Name=="MatrixPreview" && camera.Names[1]=="First","wrote before comparison");
+                Click(Find<Button>(preview,"ConfirmTransfer"));
+            });
+            CheckBalance(1,local);
+            Check(camera.Names[1]==local.Name && camera.Values[1][0xD192]==local.Film && !outside,
+                "full recipe write omitted settings or touched another bank");
+        }
+
+        internal static void Run()
+        {
+            var prior=Store.Root;
+            var dir=Directory.CreateDirectory(Path.Combine("build","matrix-ui-"+Guid.NewGuid().ToString("N")));
+            var test=new MatrixSyncUiTests();
+            Store.Root=dir.FullName;
+            try
+            {
+                test.Exercise();
+                Console.WriteLine("WB sync UI OK: cancel, 98 pairs, quick refresh, WB-only and full recipe writes.");
+            }
+            finally
+            {
+                if(test.shell!=null) test.shell.Win.Close();
+                Store.Root=prior;
+                dir.Delete(true);
+            }
+        }
+    }
+}

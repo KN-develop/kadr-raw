@@ -29,11 +29,11 @@ foreach ($copy in $machine, $personal) {
 $setup = '.\dist\KadrRAW-Setup-x64.exe'
 $version = [version](Get-Item .\build\KadrRAW.exe).VersionInfo.FileVersion
 $hash = (Get-FileHash .\build\KadrRAW.exe).Hash
-$previous = Join-Path $env:RUNNER_TEMP 'KadrRAW-Setup-0.8.1.exe'
-$url = 'https://github.com/KN-develop/kadr-raw/releases/download/v0.8.1/KadrRAW-Setup-x64.exe'
+$previous = Join-Path $env:RUNNER_TEMP 'KadrRAW-Setup-0.8.2.exe'
+$url = 'https://github.com/KN-develop/kadr-raw/releases/download/v0.8.2/KadrRAW-Setup-x64.exe'
 Invoke-WebRequest $url -OutFile $previous -MaximumRetryCount 3
-if ((Get-FileHash -LiteralPath $previous).Hash -ne '24fa7f675559651da4f1cc7e66097c7f2921fc64faaddde8b54669ba5c3d2f04') {
-  throw 'Unexpected Kadr RAW 0.8.1 installer checksum'
+if ((Get-FileHash -LiteralPath $previous).Hash -ne '8db643ebc13924e64f1e0189abf9ba5e3cb7ccef5d0883896931faf830a75851') {
+  throw 'Unexpected Kadr RAW 0.8.2 installer checksum'
 }
 
 $silent = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
@@ -81,7 +81,7 @@ Uninstall-KadrTestCopy $machine
 Write-Output 'OK  Clean install and uninstall in Program Files'
 
 foreach ($copy in $machine, $personal) {
-  Install-KadrTestCopy $copy $previous '0.8.1.0' $copy.OldFlags
+  Install-KadrTestCopy $copy $previous '0.8.2.0' $copy.OldFlags
   New-Item -ItemType Directory -Path (Join-Path $copy.Data 'labels') | Out-Null
   foreach ($file in $fixtures) {
     [IO.File]::WriteAllText((Join-Path $copy.Data $file), $file)

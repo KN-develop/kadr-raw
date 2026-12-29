@@ -92,7 +92,7 @@ namespace RawDesk
             encoder.Frames.Add(BitmapFrame.Create(bitmap));
             using(var file=File.Create("build/"+name+".png")) encoder.Save(file);
         }
-        static void CaptureDialog(Window dlg,string name)
+        internal static void CaptureDialog(Window dlg,string name)
         {
             dlg.UpdateLayout();
             var root=(FrameworkElement)dlg.Content;
@@ -166,6 +166,7 @@ namespace RawDesk
             LanguageTests.Run();
             UpdatePanelTests.Run();
             CameraConsentTests.Run();
+            MatrixSyncUiTests.Run();
             var shell=new Shell(new Workspace());
             var w=shell.Win;
             w.ShowInTaskbar=false;
@@ -290,7 +291,7 @@ namespace RawDesk
             PairingTests.Run();
             LibraryTests.Check();
             LanguageCoverageTests.Check();
-            WhiteBalanceTests.Check(); CameraBankTests.Check(); FujiMetadataTests.Check();
+            WhiteBalanceTests.Check(); CameraBankTests.Check(); MatrixSyncTests.Check(); FujiMetadataTests.Check();
             CropStoreTests.Check(); CropGeometryTests.Check(); CropRendererTests.Check(); Ui();return 0;
             }
             catch(Exception e) { Console.Error.WriteLine(e);return 1; }

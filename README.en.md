@@ -1,4 +1,4 @@
-# Kadr RAW 0.8.2 · Windows x64
+# Kadr RAW 0.9.0 · Windows x64
 
 **Made by photographers, for photographers.**
 
@@ -18,7 +18,7 @@ You can cull photos and manage local recipes without a connected camera. The app
 
 | Camera | Status | USB features |
 | --- | --- | --- |
-| FUJIFILM X-T30 II | ✅ Tested | Preview, RAF-to-JPEG development, reading and writing C1–C7 banks |
+| FUJIFILM X-T30 II | ✅ Tested | Preview, RAF-to-JPEG development, reading and writing C1–C7 banks, reading all 98 WB pairs and writing 14 pairs to one bank |
 
 Other FUJIFILM cameras may work, but compatibility is not guaranteed.
 
@@ -153,14 +153,33 @@ FP1 stores one active shift pair. On import, the remaining pairs start at zero. 
 
 ## Camera banks and local copies
 
-The first time you open **Develop**, the app tries to read the C1–C7 names and settings from the connected camera. Click **Check USB** or **↻** to read them again. The **Camera banks** section shows the names from the camera. When the camera is disconnected, the last copy remains available. The app automatically updates PC banks that have no local edits with the corresponding camera settings.
+The first time you open **Develop**, the app tries to read the C1–C7 names and settings from the connected camera. Click **Check USB** or **↻** to read them again. This quick read retrieves only the active R/B pair for each bank without switching WB modes. The **Camera banks** section shows the names from the camera. When the camera is disconnected, the last copy remains available. The app automatically updates PC banks that have no local edits with the corresponding camera settings.
 
 1. Select a named bank and click **Apply on PC**. The app copies its settings to the PC bank with the same number. It uses the camera's active R/B pair and keeps local shifts for the other modes. Use the C1–C7 buttons to switch quickly between working copies.
 2. Click **Save as…** or press Ctrl+S to create a named recipe on your computer. Saving on the PC and developing photos leave the camera's shooting banks unchanged.
-3. To transfer settings to the camera, select a PC bank from C1 to C7 and click **Write to camera…**. Check the destination bank number and name. A new name can contain up to 25 printable ASCII characters, including Latin letters, digits, and spaces. Click **Write to C… and verify** to confirm.
-4. Before writing, the app saves a local copy of the available settings for the selected bank in `data\backups`. If the camera bank has changed since the last read, the app cancels the write. It reads the settings back, compares them with the expected values, and tries to restore changed fields if an error occurs. If the connection drops, check the settings on the camera.
+3. To transfer settings to the camera, select a PC bank from C1 to C7 and click **Write to camera…**. Check the destination bank number and name. A new name can contain up to 25 printable ASCII characters, including Latin letters, digits, and spaces.
+4. By default, the camera receives the active WB mode and one R/B pair, plus the temperature in Kelvin mode. The other shifts on the camera stay intact. To transfer all shifts along with the bank name and other settings, select **All 14 WB pairs and temperature** and click **Read and compare**. This option uses the experimental feature described below.
+5. Click **Write to C… and verify** to confirm. Before writing, the app backs up the available settings in `data\backups`. With the default option, the backup includes only the active WB pair. If the camera bank has changed since the last read, the app cancels the write. After writing, it reads the settings back, checks them, and tries to restore changed fields if an error occurs.
 
-The camera receives the active WB mode and one R/B pair, plus the temperature in Kelvin mode. The shifts for the other modes stay intact on the camera. The local recipe holds all 14 pairs. A bank backup covers only the settings the app could read and the active pair. It cannot replace a full camera backup. The app skips “As shot” values, RAW development exposure compensation, JPEG format, and lens correction when writing to a shooting bank. Setting the dynamic range (DR) or tones manually disables D Range Priority.
+The app skips “As shot” values, RAW development exposure compensation, JPEG format, and lens correction when writing to a shooting bank. Setting the dynamic range (DR) or tones manually disables D Range Priority.
+
+### Syncing all 14 WB pairs
+
+**Testing on a FUJIFILM X-T30 II confirmed that the app can read all 98 pairs and write all 14 pairs to one bank.** After a power cycle, C2 retained 14 distinct shifts, the selected WB mode and a temperature of 5600 K. After restoring C2, all 98 pairs and the other settings read from C1–C7 matched the backups. Writing all seven banks in a single batch has only been tested on a simulator.
+
+Even a comparison temporarily switches WB modes and then restores the original mode. Keep the camera on and the USB cable connected until the operation finishes. If the connection drops, check the settings on the camera.
+
+Sync transfers only white balance between banks with the same number. For example, C2 on the PC maps to C2 on the camera regardless of the bank names. Bank names, film simulations, and other settings stay intact.
+
+1. After checking USB, click **Sync white balance…** in **Camera banks**. Select one bank or all of C1–C7.
+2. Click **Read and compare**. For each selected bank, compare the 14 R/B pairs, Kelvin temperature, and active mode on the PC and camera.
+3. Choose a direction and confirm. **Camera → PC** replaces all 14 local pairs, the temperature, and the active mode. **PC → camera…** transfers those settings to the camera.
+
+With either method of writing all pairs to the camera, **As shot** keeps the camera bank's original WB mode. The app still writes all 14 pairs and the Kelvin temperature. Check pairs set to zero, especially after a quick read or an FP1 import. To change only a few pairs, first copy all the shifts for that bank from the camera to the PC, then make your edits.
+
+Before transferring the settings, the app saves a `.kadr` file in `data\backups` for each destination bank. A filename containing `PC` identifies the previous working copy. A filename containing `USB` identifies the original camera settings with all 14 pairs. Bank backups cannot replace a full camera backup.
+
+Before writing each bank, the app checks it against the values in the comparison window. After writing, it reads back and verifies all 14 pairs. A C1–C7 transfer includes a final check of all seven banks. If you stop the write or an error occurs, the app attempts to restore the banks it has written. Changes made on the camera since verification can prevent recovery. Check your backups if the app cannot confirm a full rollback.
 
 ## Preview and exposure
 
@@ -243,6 +262,14 @@ Close the copy you are updating before using `-Install`. This switch copies file
 - `tests` groups tests by feature. `installer/KadrRAW.iss` is the installer script. `build` holds the compiled app, test executable, and screenshots. `dist` holds the release archives and installer.
 
 Tests cover an empty library, manual import, saving, search, migration from the old format, and restarting the app, among other scenarios. Test photos and USB responses are synthetic. The transport test lists devices without sending commands to the camera.
+
+### Testing WB sync on a camera
+
+Before writing to all seven banks, test one bank whose settings you can change.
+
+1. Open **Sync white balance… → Read and compare**. Take screenshots of the original values in the test bank and its neighbors. Check that the active modes remain unchanged after the read.
+2. Copy all 14 pairs in the test bank to the PC. Set different shifts for Auto and Daylight in that bank. Set a temperature in Kelvin mode and switch back to Auto. Compare the values and use **PC → camera…** for that bank alone.
+3. Wait for verification to finish and check that `data\backups` contains the original bank settings. Turn the camera off and back on. Click **Check USB** and run **Read and compare** again. Verify all 14 pairs, the temperature, and the active mode. Check that neighboring banks remain unchanged. Stop if you find any differences from the expected values.
 
 ## Technical references
 

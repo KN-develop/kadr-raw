@@ -34,7 +34,9 @@ namespace RawDesk
             public readonly Dictionary<int,int[]>[] Pairs=new Dictionary<int,int[]>[8];
             public List<uint> Writes=new List<uint>();
             public uint Fail,Ignore;
-            public bool IgnoreSelect, FailNameRead;
+            public bool IgnoreSelect, FailNameRead, HideInactiveKelvin;
+            public Action<uint> BeforeRead;
+            public Action<uint,int> BeforeScalarWrite;
             public Mock()
             {
                 Model="X-T30 II";
@@ -58,6 +60,7 @@ namespace RawDesk
                 Reads++;
                 Assert(op==0x1015,"read operation");
                 uint code=args.Single();
+                if(BeforeRead!=null) BeforeRead(code);
                 var fields=Values[Selected];
                 if(code==0xD18D)
                 {
@@ -67,6 +70,7 @@ namespace RawDesk
                 }
                 int value;
                 if(code==0xD18C) value=Selected;
+                else if(code==Kelvin && HideInactiveKelvin && fields[WB]!=0x8007) value=0;
                 else if(code==0xD19A || code==0xD19B) value=Pairs[Selected][fields[0xD199]][code-0xD19A];
                 else value=fields[code];
                 return BitConverter.GetBytes(unchecked((ushort)value));
@@ -77,10 +81,12 @@ namespace RawDesk
                 uint code=args.Single();
                 if(code==0xD18C)
                 {
+                    if(Ignore==code) { Ignore=0; return; }
                     if(!IgnoreSelect) Selected=BitConverter.ToUInt16(data,0);
                     return;
                 }
                 Writes.Add(code);
+                if(BeforeScalarWrite!=null && code!=0xD18D) BeforeScalarWrite(code,BitConverter.ToUInt16(data,0));
                 if(code==Fail) { Fail=0; throw new IOException("injected failure"); }
                 if(code==Ignore) { Ignore=0; return; }
                 if(code==0xD18D)
@@ -175,6 +181,208 @@ namespace RawDesk
             CameraBanks.Save(c,2,desired,priority);
             Assert(c.Writes.First()==0xD191,"disable priority before DR");
             Console.WriteLine("Camera banks OK: selector, names, ordered deltas, signed axes, stale state, readback and rollback.");
+            MatrixRoundTrip();
+            MatrixReadFailures();
+            MatrixWriteFailures();
+            MatrixSelectorFailures();
+            Console.WriteLine("Camera WB matrices OK: 98 pairs, Kelvin, mode restoration, isolation, verification and rollback.");
+        }
+
+        const uint WB=0xD199, R=0xD19A, B=0xD19B, Kelvin=0xD19C;
+
+        internal static Mock MatrixCamera()
+        {
+            var c=new Mock();
+            // Distinct pairs across all seven banks, including both signed limits.
+            int id=0;
+            for(int n=1;n<=7;n++)
+            {
+                c.Values[n][Kelvin]=2500+100*n;
+                foreach(int mode in Recipe.Modes)
+                {
+                    c.Pairs[n][mode]=new[]{id%19-9,3*(id/19)-9};
+                    id++;
+                }
+            }
+            c.Values[5][WB]=0x8007;
+            return c;
+        }
+
+        // Check the simulated device directly, independently of the read and write codecs.
+        static string DeviceState(Mock c,int except=0)
+        {
+            return Store.Encode(new {
+                c.Selected,
+                Banks=Enumerable.Range(1,7).Where(n=>n!=except).Select(n=>new {
+                    Name=c.Names[n], Fields=c.Values[n].OrderBy(p=>p.Key).ToArray(),
+                    Pairs=Recipe.Modes.Select(m=>c.Pairs[n][m]).ToArray()
+                }).ToArray()
+            });
+        }
+
+        static void CheckMatrix(Mock c,int bank,Recipe r)
+        {
+            Assert(r.WB==c.Values[bank][WB] && r.Kelvin==c.Values[bank][Kelvin],"WB and K in C"+bank);
+            foreach(int mode in Recipe.Modes)
+            {
+                var pair=r.Pair(mode);
+                Assert(c.Pairs[bank][mode].SequenceEqual(new[]{pair.R,pair.B}),"pair in C"+bank+" mode "+mode);
+            }
+        }
+
+        static Recipe ChangedMatrix(Recipe original,int mode)
+        {
+            var r=original.Copy();
+            r.WB=mode; r.Kelvin=6200; r.Name="Matrix"; r.Film=11; r.Clarity=-2;
+            foreach(var pair in r.Shifts)
+            {
+                pair.R=pair.R==9?-9:pair.R+1;
+                pair.B=pair.B==-9?9:pair.B-1;
+            }
+            return r;
+        }
+
+        static void MatrixRoundTrip()
+        {
+            var c=MatrixCamera();
+            for(int n=1;n<=7;n++)
+            {
+                c.Writes.Clear();
+                string before=DeviceState(c);
+                var original=CameraBanks.ReadMatrix(c,n);
+                CheckMatrix(c,n,original);
+                Assert(c.Writes.All(code=>code==WB) && DeviceState(c)==before,"temporary mode changes only");
+                var desired=ChangedMatrix(original,n==4?Recipe.Shot:n==6?0x8007:0x8006);
+                var expected=desired.Copy();
+                if(expected.WB==Recipe.Shot) expected.WB=original.WB;
+                Array.Reverse(desired.Shifts); // Mode, not array position, identifies the pair.
+                string others=DeviceState(c,n);
+                var saved=CameraBanks.SaveMatrix(c,n,desired,original);
+                CheckMatrix(c,n,expected);
+                Assert(DeviceState(c,n)==others && Store.Encode(saved)==Store.Encode(expected) &&
+                    Store.Encode(CameraBanks.ReadMatrix(c,n))==Store.Encode(expected),"full save and reread C"+n);
+            }
+
+            c.HideInactiveKelvin=true;
+            var current=CameraBanks.ReadMatrix(c,2);
+            CheckMatrix(c,2,current);
+            c.Writes.Clear();
+            CameraBanks.SaveMatrix(c,2,current.Copy(),current);
+            Assert(c.Writes.All(code=>code==WB),"unchanged matrix avoids unnecessary writes");
+            var temperature=current.Copy();
+            temperature.Kelvin=4500;
+            var full=CameraBanks.SaveMatrix(c,2,temperature,current);
+            CheckMatrix(c,2,temperature); // K resets both axes even when the requested shifts are unchanged.
+            var quick=MatrixSync.ActiveOnly(full);
+            CheckMatrix(c,2,CameraBanks.ReadMatrix(c,2,quick));
+            CameraBanks.Save(c,2,quick,quick);
+            c.Values[2][Kelvin]=4800;
+            Reject(()=>CameraBanks.SaveMatrix(c,2,temperature,full),"stale hidden temperature");
+            c.Pairs[2][full.WB][0]=0;
+            c.Writes.Clear();
+            Reject(()=>CameraBanks.ReadMatrix(c,2,quick),"stale quick snapshot");
+            Assert(c.Writes.Count==0,"switched modes after a quick conflict");
+        }
+
+        static void MatrixSelectorFailures()
+        {
+            foreach(bool persistent in new[]{false,true})
+            {
+                var c=MatrixCamera();
+                var before=CameraBanks.ReadMatrix(c,2);
+                var desired=ChangedMatrix(before,4);
+                c.BeforeScalarWrite=(code,value)=>{
+                    if(code!=R) return;
+                    c.BeforeScalarWrite=null;
+                    if(persistent) c.IgnoreSelect=true;
+                    else c.Ignore=0xD18C;
+                };
+                if(persistent)
+                {
+                    Reject(()=>CameraBanks.SaveMatrix(c,2,desired,before),"failed selector restoration after verification");
+                    Assert(c.Selected==2 && Store.Encode(CameraBanks.ReadMatrix(c,2))==Store.Encode(before),
+                        "undo current bank even when the original selector cannot be restored");
+                }
+                else
+                {
+                    var actual=CameraBanks.SaveMatrix(c,2,desired,before);
+                    Assert(c.Selected==4 && c.Ignore==0 && Store.Encode(actual)==Store.Encode(desired),
+                        "retry lost selector write");
+                }
+            }
+        }
+
+        static void RejectScan(Mock c,string label)
+        {
+            string before=DeviceState(c);
+            Reject(()=>CameraBanks.ReadMatrix(c,2),label);
+            Assert(c.Writes.All(code=>code==WB) && DeviceState(c)==before,"scan cleanup after "+label);
+        }
+
+        static void MatrixReadFailures()
+        {
+            var c=MatrixCamera(); c.Ignore=WB;
+            RejectScan(c,"ignored mode change");
+            c=MatrixCamera(); c.Pairs[2][0x800A][0]=10;
+            RejectScan(c,"invalid inactive shift");
+            c=MatrixCamera(); c.Values[2][Kelvin]=0;
+            RejectScan(c,"missing temperature");
+            c=MatrixCamera();
+            c.BeforeRead=code=>{
+                if(code!=B || c.Values[2][WB]!=0x8008) return;
+                c.BeforeRead=null;
+                throw new IOException("lost read after mode change");
+            };
+            RejectScan(c,"interrupted scan");
+            c=MatrixCamera();
+            int initial=c.Values[2][WB];
+            c.BeforeScalarWrite=(code,value)=>{
+                if(code!=WB || value!=initial || c.Values[2][WB]==initial) return;
+                c.BeforeScalarWrite=null; c.Fail=WB;
+            };
+            RejectScan(c,"failed first attempt to restore WB");
+        }
+
+        static void MatrixWriteFailures()
+        {
+            var c=MatrixCamera();
+            var original=CameraBanks.ReadMatrix(c,2);
+            var desired=ChangedMatrix(original,4);
+            c.Pairs[2][0x8008][0]++;
+            string changed=DeviceState(c);
+            Reject(()=>CameraBanks.SaveMatrix(c,2,desired,original),"stale inactive pair");
+            Assert(c.Writes.All(code=>code==WB) && DeviceState(c)==changed,"stale scan must not overwrite edits");
+            c.Pairs[2][0x8008][0]--;
+            string before=DeviceState(c);
+            foreach(uint failure in new uint[]{R,B,Kelvin,0xD1A2,0xD18D})
+            {
+                c.Fail=failure;
+                Reject(()=>CameraBanks.SaveMatrix(c,2,desired,original),"partial matrix write");
+                Assert(c.Fail==0 && DeviceState(c)==before,"matrix rollback after "+failure.ToString("X4"));
+            }
+            c.Ignore=B;
+            Reject(()=>CameraBanks.SaveMatrix(c,2,desired,original),"ignored shift");
+            Assert(c.Ignore==0 && DeviceState(c)==before,"ignored shift rollback");
+
+            // The camera acknowledges a new shift but loses it when switching away.
+            const int hidden=0x8003;
+            c.BeforeScalarWrite=(code,value)=>{
+                if(code!=WB || value==hidden || c.Values[2][WB]!=hidden ||
+                    c.Pairs[2][hidden][0]!=desired.Pair(hidden).R) return;
+                c.BeforeScalarWrite=null;
+                c.Pairs[2][hidden][0]=original.Pair(hidden).R;
+            };
+            Reject(()=>CameraBanks.SaveMatrix(c,2,desired,original),"late loss of an inactive shift");
+            Assert(c.BeforeScalarWrite==null && DeviceState(c)==before,"verify again after switching modes");
+
+            c=MatrixCamera();
+            foreach(int mode in Recipe.Modes) c.Pairs[2][mode]=c.Pairs[2][2];
+            original=CameraBanks.ReadMatrix(c,2);
+            desired=ChangedMatrix(original,4);
+            desired.Pair(hidden).R=7;
+            before=DeviceState(c);
+            Reject(()=>CameraBanks.SaveMatrix(c,2,desired,original),"shared shift across modes");
+            Assert(DeviceState(c)==before,"restore shared shift and other settings");
         }
     }
 }

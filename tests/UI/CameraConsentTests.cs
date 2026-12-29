@@ -19,14 +19,18 @@ namespace RawDesk
         // message loop. Close only a native dialog owned by this test window.
         [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr window,uint command);
         [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window,StringBuilder name,int size);
+        [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetDlgItemText(IntPtr dialog,int item,StringBuilder buffer,int size);
         [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window,uint message,IntPtr w,IntPtr l);
-        static bool CloseError(IntPtr owner)
+        internal static bool CloseError(IntPtr owner)
         {
             var popup=GetWindow(owner,6); // GW_ENABLEDPOPUP
             if(popup==IntPtr.Zero || popup==owner) return false;
             var name=new StringBuilder(32);
             GetClassName(popup,name,name.Capacity);
-            return name.ToString()=="#32770" && PostMessage(popup,0x10,IntPtr.Zero,IntPtr.Zero); // WM_CLOSE
+            if(name.ToString()!="#32770") return false;
+            var message=new StringBuilder(2048);
+            if(GetDlgItemText(popup,0xffff,message,message.Capacity)>0) Console.Error.WriteLine(message);
+            return PostMessage(popup,0x10,IntPtr.Zero,IntPtr.Zero); // WM_CLOSE
         }
 
         // A null answer means that opening the camera should need no prompt.

@@ -79,7 +79,7 @@ namespace RawDesk
 
         // D18C is a USB addressing register. Restore even when selection, data
         // transfer or verification failed, and never write with an unknown selector.
-        static T Session<T>(IPtp camera,Func<T> action)
+        static T Session<T>(IPtp camera,Func<T> action,Func<string> undoVerifiedWrite=null)
         {
             if(camera==null) throw new ArgumentNullException("camera");
             int initial=Value(camera,Selector);
@@ -89,11 +89,18 @@ namespace RawDesk
             catch(Exception e) { failure=e; throw; }
             finally
             {
-                try { Select(camera,initial); }
+                try
+                {
+                    // A missing acknowledgement can follow a successful switch.
+                    // Select checks the current address before attempting a retry.
+                    try { Select(camera,initial); }
+                    catch(IOException) { Select(camera,initial); }
+                }
                 catch(Exception e)
                 {
+                    string recovery=failure==null && undoVerifiedWrite!=null ? "\n"+undoVerifiedWrite() : "";
                     throw new IOException((failure==null?"":failure.Message+"\n")+
-                        L.F("Не удалось восстановить адрес USB C{0}. {1}",initial,e.Message),e);
+                        L.F("Не удалось восстановить адрес USB C{0}. {1}",initial,e.Message)+recovery,e);
                 }
             }
         }
@@ -142,10 +149,34 @@ namespace RawDesk
             });
         }
 
+        // Unlike a normal read, this temporarily writes D199. Never use it
+        // implicitly during discovery or when refreshing the bank list.
+        public static Recipe ReadMatrix(IPtp camera,int number,Recipe expectedQuick=null)
+        {
+            CheckNumber(number);
+            return Session(camera,delegate
+            {
+                Select(camera,number);
+                var state=Snapshot.Capture(camera,number);
+                if(expectedQuick!=null) state.CheckExpected(expectedQuick);
+                return new Edit(camera,state).Scan(state);
+            });
+        }
+
         static bool Off(int g) { return g==1 || g==6 || g==7; }
         static bool Large(int g) { return g==4 || g==5 || g==7; }
         static bool Mono(int f) { return (f>=6 && f<=9) || (f>=12 && f<=15); }
         static int Wire(int signed) { return unchecked((ushort)signed); }
+
+        static string ModeName(int mode)
+        {
+            return Recipe.ModeNames[Array.IndexOf(Recipe.Modes,mode)];
+        }
+
+        static string ModeMessage(int number,int mode,string message)
+        {
+            return L.F("C{0} · ББ «{1}». {2}",number,ModeName(mode),message);
+        }
 
         sealed class Snapshot
         {
@@ -186,13 +217,28 @@ namespace RawDesk
                 r.Check();
                 return r;
             }
-            public void Verify(Snapshot actual)
+            public void CheckExpected(Recipe expected,Recipe full=null)
+            {
+                var actual=full??Decode();
+                // A verified full scan may have populated K in the quick cache.
+                // Compare it only when the device currently exposes the value.
+                if(full==null && Raw[WB]!=Temperature && Raw[Kelvin]==0) actual.Kelvin=expected.Kelvin;
+                if(Store.Encode(expected)!=Store.Encode(actual))
+                    throw new IOException(L.F("Содержимое C{0} изменилось. Снова прочитайте пресеты камеры.",Bank));
+            }
+            public void Verify(Snapshot actual,bool allowHiddenKelvin=false)
             {
                 if(Label!=actual.Label) throw new IOException(L.F("Камера не подтвердила имя C{0}.",Bank));
                 foreach(uint code in Fields)
-                    if(Raw[code]!=actual.Raw[code])
-                        throw new IOException(L.F("В C{0} не совпало поле 0x{1:X4}. Ожидалось {2}, получено {3}.",
-                            Bank,code,Raw[code],actual.Raw[code]));
+                {
+                    if(Raw[code]==actual.Raw[code]) continue;
+                    if(allowHiddenKelvin && code==Kelvin && Raw[WB]!=Temperature && actual.Raw[Kelvin]==0) continue;
+                    if(code==WB || code==Kelvin || code==R || code==B)
+                        throw new IOException(ModeMessage(Bank,Raw[WB],
+                            L.F("Камера не подтвердила 0x{0:X4}. Задано {1}, прочитано {2}.",code,Raw[code],actual.Raw[code])));
+                    throw new IOException(L.F("В C{0} не совпало поле 0x{1:X4}. Ожидалось {2}, получено {3}.",
+                        Bank,code,Raw[code],actual.Raw[code]));
+                }
             }
         }
 
@@ -200,26 +246,43 @@ namespace RawDesk
         // "As shot" settings, exposure, format and lens flags are left alone.
         public static Recipe Save(IPtp camera,int number,Recipe recipe,Recipe expected,bool writeNameEvenIfSame=false)
         {
+            return SaveCore(camera,number,recipe,expected,writeNameEvenIfSame,false);
+        }
+
+        // The caller must pass the full, backed-up result of ReadMatrix.
+        public static Recipe SaveMatrix(IPtp camera,int number,Recipe recipe,Recipe expected,bool writeNameEvenIfSame=false)
+        {
+            return SaveCore(camera,number,recipe,expected,writeNameEvenIfSame,true);
+        }
+
+        static Recipe SaveCore(IPtp camera,int number,Recipe recipe,Recipe expected,bool forceName,bool matrix)
+        {
             CheckNumber(number);
             if(expected==null) throw new InvalidOperationException(L.F("Сначала прочитайте C{0} из камеры.",number));
             if(recipe==null) throw new ArgumentNullException("recipe");
             recipe.Check(); expected.Check();
-            if(recipe.Name!=expected.Name || writeNameEvenIfSame) ValidateName(recipe.Name);
+            if(recipe.Name!=expected.Name || forceName) ValidateName(recipe.Name);
+            Edit edit=null;
+            Recipe baseline=null;
             return Session(camera,delegate
             {
                 Select(camera,number);
                 Snapshot original=Snapshot.Capture(camera,number);
-                var actual=original.Decode();
-                if(Store.Encode(expected)!=Store.Encode(actual))
-                    throw new IOException(L.F("Содержимое C{0} изменилось. Снова прочитайте пресеты камеры.",number));
-                var edit=new Edit(camera,original);
-                try { return edit.Apply(recipe,writeNameEvenIfSame); }
+                edit=new Edit(camera,original);
+                baseline=matrix?edit.Scan(original):null;
+                original.CheckExpected(expected,baseline);
+                try { return edit.Apply(recipe,forceName,baseline); }
                 catch(Exception e)
                 {
                     if(!edit.Attempted) throw;
-                    string result=edit.Rollback();
+                    string result=edit.Rollback(baseline);
                     throw new IOException(L.F("Не удалось записать C{0}. {1}\n{2}",number,e.Message,result),e);
                 }
+            },delegate
+            {
+                // The caller cannot count this bank as committed if Session
+                // fails after verification. Only undo at a confirmed address.
+                return L.F("Не удалось завершить запись C{0}. {1}",number,edit.Rollback(baseline));
             });
         }
 
@@ -239,19 +302,29 @@ namespace RawDesk
 
             // Verify each dependent change before proceeding, then check the
             // entire block afterward in case a later write reset earlier values.
-            int Put(uint code,int value)
+            int Put(uint code,int value,int mode=Keep)
             {
+                if(mode!=Keep) CheckMode(mode);
                 CheckSelected(camera,number);
-                Set(camera,code,value);
-                int actual=Value(camera,code);
-                if(actual!=value && !(code==Grain && value==1 && Off(actual)))
-                    throw new IOException(L.F("Камера не подтвердила 0x{0:X4}. Задано {1}, прочитано {2}.",
-                        code,value,actual));
-                return actual;
+                try
+                {
+                    Set(camera,code,value);
+                    int actual=Value(camera,code);
+                    if(actual!=value && !(code==Grain && value==1 && Off(actual)))
+                        throw new IOException(L.F("Камера не подтвердила 0x{0:X4}. Задано {1}, прочитано {2}.",
+                            code,value,actual));
+                    return actual;
+                }
+                catch(Exception e)
+                {
+                    if(code==WB) mode=value;
+                    if(mode==Keep) throw;
+                    throw new IOException(ModeMessage(number,mode,e.Message),e);
+                }
             }
-            void Ensure(uint code,int value)
+            void Ensure(uint code,int value,int mode=Keep)
             {
-                if(Value(camera,code)!=value) Put(code,value);
+                if(Value(camera,code)!=value) Put(code,value,mode);
             }
             void Change(uint code,int value)
             {
@@ -294,12 +367,116 @@ namespace RawDesk
                 goal.Raw[Grain]=Put(Grain,desired);
             }
 
-            void RestorePair(int mode,int red,int blue,int kelvin)
+            void CheckMode(int mode)
             {
-                if(Value(camera,WB)!=mode) throw new IOException(L.T("Режим ББ изменился во время отката."));
-                if(mode==Temperature) Ensure(Kelvin,kelvin);
-                Ensure(R,red);
-                Ensure(B,blue);
+                if(Value(camera,WB)!=mode)
+                    throw new IOException(L.F("Камера не подтвердила режим ББ «{0}» в C{1}.",ModeName(mode),number));
+            }
+
+            // Read K in its own mode. Some bodies may expose zero while another
+            // mode is selected. Never substitute the editor's default for a
+            // missing temperature in a complete snapshot.
+            void ReadPair(Recipe result,int mode)
+            {
+                try
+                {
+                    var pair=result.Pair(mode);
+                    pair.R=unchecked((short)Value(camera,R));
+                    pair.B=unchecked((short)Value(camera,B));
+                    if(mode==Temperature) result.Kelvin=Value(camera,Kelvin);
+                    result.Check();
+                }
+                catch(Exception e) { throw new IOException(ModeMessage(number,mode,e.Message),e); }
+                CheckMode(mode);
+                CheckSelected(camera,number);
+            }
+
+            void RestoreMode(Snapshot state)
+            {
+                Ensure(WB,state.Raw[WB]);
+                state.Verify(Snapshot.Capture(camera,number));
+            }
+
+            public Recipe Scan(Snapshot state)
+            {
+                var result=state.Decode();
+                CheckMode(result.WB);
+                try
+                {
+                    foreach(int mode in Recipe.Modes)
+                    {
+                        if(mode==result.WB) continue; // already captured
+                        Put(WB,mode);
+                        ReadPair(result,mode);
+                    }
+                    RestoreMode(state);
+                    return result;
+                }
+                catch(Exception e)
+                {
+                    // A lost response can mean a successful write. Re-read the
+                    // mode and try to restore it even if the last switch failed.
+                    try { RestoreMode(state); }
+                    catch(Exception recovery)
+                    {
+                        throw new IOException(e.Message+"\n"+
+                            L.F("Не удалось восстановить режим ББ и проверить настройки C{0}. {1}",number,recovery.Message),e);
+                    }
+                    throw;
+                }
+            }
+
+            static bool SamePair(Recipe expected,Shift pair,int kelvin)
+            {
+                var old=expected.Pair(pair.Mode);
+                return pair.R==old.R && pair.B==old.B && (pair.Mode!=Temperature || kelvin==expected.Kelvin);
+            }
+
+            void VerifyPair(Recipe expected,Shift pair,int kelvin)
+            {
+                if(!SamePair(expected,pair,kelvin))
+                    throw new IOException(L.F("В C{0} не совпадают настройки ББ для режима «{1}».",number,ModeName(pair.Mode)));
+            }
+
+            void WritePair(int mode,int red,int blue,int kelvin)
+            {
+                // A temperature change may reset both axes. Guard each write
+                // against an unexpected change of the mode addressing them.
+                if(mode==Temperature) Ensure(Kelvin,kelvin,mode);
+                Ensure(R,red,mode);
+                Ensure(B,blue,mode);
+                CheckMode(mode);
+            }
+
+            void ApplyMatrix(Recipe r,Recipe baseline)
+            {
+                int active=r.WB==Keep?baseline.WB:r.WB;
+                var final=r.Pair(active);
+                goal.Raw[WB]=active;
+                goal.Raw[R]=Wire(final.R);
+                goal.Raw[B]=Wire(final.B);
+                goal.Raw[Kelvin]=r.Kelvin;
+
+                var current=baseline.Copy();
+                undo.Push(()=>Ensure(WB,baseline.WB));
+                foreach(int mode in Recipe.Modes)
+                {
+                    var target=r.Pair(mode);
+                    if(SamePair(baseline,target,r.Kelvin)) continue;
+                    Ensure(WB,mode);
+                    // Detect shared shifts or a concurrent edit before touching
+                    // this mode. Undo only modes we attempted to write.
+                    ReadPair(current,mode);
+                    VerifyPair(baseline,current.Pair(mode),current.Kelvin);
+                    var old=baseline.Pair(mode);
+                    undo.Push(delegate
+                    {
+                        Ensure(WB,mode);
+                        WritePair(mode,Wire(old.R),Wire(old.B),baseline.Kelvin);
+                    });
+                    WritePair(mode,Wire(target.R),Wire(target.B),r.Kelvin);
+                }
+                Ensure(WB,active);
             }
 
             void ApplyBalance(Recipe r)
@@ -311,7 +488,7 @@ namespace RawDesk
                     undo.Push(delegate
                     {
                         Ensure(WB,oldMode);
-                        RestorePair(oldMode,before.Raw[R],before.Raw[B],before.Raw[Kelvin]);
+                        WritePair(oldMode,before.Raw[R],before.Raw[B],before.Raw[Kelvin]);
                     });
                     goal.Raw[WB]=Put(WB,r.WB);
                 }
@@ -325,13 +502,11 @@ namespace RawDesk
                 goal.Raw[R]=Wire(r.Red); goal.Raw[B]=Wire(r.Blue);
                 if(r.WB==Temperature) goal.Raw[Kelvin]=r.Kelvin;
                 if(!changeK && targetR==goal.Raw[R] && targetB==goal.Raw[B]) return;
-                undo.Push(()=>RestorePair(r.WB,targetR,targetB,targetK));
-                if(changeK) Put(Kelvin,r.Kelvin);
-                Ensure(R,goal.Raw[R]);
-                Ensure(B,goal.Raw[B]);
+                undo.Push(()=>WritePair(r.WB,targetR,targetB,targetK));
+                WritePair(r.WB,goal.Raw[R],goal.Raw[B],r.Kelvin);
             }
 
-            public Recipe Apply(Recipe r,bool forceName)
+            public Recipe Apply(Recipe r,bool forceName,Recipe baseline)
             {
                 if(r.WideDR==0 || r.DynamicRange!=Keep || r.Highlights!=Keep || r.Shadows!=Keep)
                     Change(Priority,0);
@@ -346,7 +521,8 @@ namespace RawDesk
                 ApplyGrain(r);
                 Setting(Chrome,r.Chrome,1,1);
                 Setting(ChromeBlue,r.ChromeBlue,1,1);
-                ApplyBalance(r);
+                if(baseline==null) ApplyBalance(r);
+                else ApplyMatrix(r,baseline);
                 Setting(Highlights,r.Highlights,5);
                 Setting(Shadows,r.Shadows,5);
                 if(!Mono(film) && film!=10) Setting(Color,r.Color,10);
@@ -359,12 +535,23 @@ namespace RawDesk
                     Rename(r.Name);
                     goal.Label=r.Name;
                 }
-                var saved=Snapshot.Capture(camera,number);
-                goal.Verify(saved);
-                return saved.Decode();
+                return Verify(goal,baseline==null?null:r);
             }
 
-            public string Rollback()
+            Recipe Verify(Snapshot expected,Recipe matrix)
+            {
+                var actual=Snapshot.Capture(camera,number);
+                // For bodies hiding K until selected, verify the temperature
+                // during the mode sweep below, including when leaving K.
+                bool allowHidden=matrix!=null && expected==goal && (before.Raw[WB]==Temperature || before.Raw[Kelvin]==0);
+                expected.Verify(actual,allowHidden);
+                if(matrix==null) return actual.Decode();
+                var result=Scan(actual);
+                foreach(var pair in result.Shifts) VerifyPair(matrix,pair,result.Kelvin);
+                return result;
+            }
+
+            public string Rollback(Recipe baseline)
             {
                 var errors=new List<string>();
                 while(undo.Count>0)
@@ -373,7 +560,7 @@ namespace RawDesk
                     try { CheckSelected(camera,number); restore(); }
                     catch(Exception e) { errors.Add(e.Message); }
                 }
-                try { before.Verify(Snapshot.Capture(camera,number)); }
+                try { Verify(before,baseline); }
                 catch(Exception e) { errors.Add(e.Message); }
                 return errors.Count==0?L.T("Исходные значения проверены и восстановлены."):
                     L.F("Полный откат не подтверждён. Проверьте C{0} в камере. {1}",number,errors[0]);
