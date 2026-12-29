@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>{{title}}</title>
+  <meta name="description" content="{{description}}">
+  <meta name="theme-color" content="#141517">
+  <meta property="og:title" content="{{title}}">
+  <meta property="og:description" content="{{description}}">
+  <meta property="og:image" content="{{site}}assets/develop-{{lang}}.png">
+  <meta property="og:image:alt" content="{{actual}}">
+  <meta property="og:url" content="{{canonical}}">
+  <meta property="og:type" content="website">
+  <link rel="canonical" href="{{canonical}}">
+  <link rel="alternate" hreflang="ru" href="{{site}}">
+  <link rel="alternate" hreflang="en" href="{{site}}en/">
+  <link rel="alternate" hreflang="x-default" href="{{site}}">
+  <link rel="icon" type="image/svg+xml" href="{{base}}assets/mark.svg">
+  <link rel="stylesheet" href="{{base}}assets/site.css">
+  <script defer src="{{base}}assets/site.js"></script>
+</head>
+<body>
+  <header id="top">
+    <div class="wrap bar">
+      <a class="brand" href="#top"><img src="{{base}}assets/mark.svg" width="32" height="32" alt=""><b>KADR</b> <span>RAW</span></a>
+      <nav class="links" id="links" aria-label="{{nav}}">
+        <a href="#features">{{features}}</a>
+        <a href="#compatibility">{{compatibility}}</a>
+        <a href="{{manual}}">{{guide}} ↗</a>
+        <a href="#contact">{{feedback}}</a>
+      </nav>
+      <div class="tools">
+        <a href="{{github}}" class="github" aria-label="GitHub">
+          <svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5a11.8 11.8 0 0 0-3.74 23c.6.1.82-.25.82-.57v-2.2c-3.32.72-4-1.4-4-1.4-.54-1.39-1.32-1.76-1.32-1.76-1.09-.74.08-.72.08-.72 1.2.08 1.83 1.23 1.83 1.23 1.07 1.83 2.8 1.3 3.49.99.11-.78.42-1.3.76-1.6-2.65-.3-5.44-1.32-5.44-5.9 0-1.31.47-2.38 1.23-3.22-.12-.3-.53-1.53.12-3.18 0 0 1-.32 3.28 1.22a11.46 11.46 0 0 1 5.98 0c2.28-1.54 3.27-1.22 3.27-1.22.66 1.65.24 2.88.12 3.18.77.84 1.23 1.91 1.23 3.22 0 4.59-2.8 5.59-5.46 5.89.43.37.81 1.1.81 2.22v3.25c0 .32.22.68.83.57A11.8 11.8 0 0 0 12 .5Z"/></svg>
+        </a>
+        <nav class="language" aria-label="{{language}}">
+          <a lang="ru" hreflang="ru" aria-label="Русский" href="{{base}}">RU</a>
+          <a lang="en" hreflang="en" aria-label="English" href="{{base}}en/">EN</a>
+        </nav>
+        <button id="menu" aria-label="{{nav}}" aria-controls="links" aria-expanded="false">
+          <svg width="22" height="22" viewBox="0 0 22 22" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M1 4h20M1 11h20M1 18h20"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <div class="wrap hero" id="download">
+      <div class="intro">
+        <div class="version"><i></i> Windows x64 <span>/</span> <a href="{{github}}/releases/tag/v{{version}}">v{{version}}</a></div>
+        <h1>Kadr <span>RAW</span></h1>
+        <p class="tagline">{{tagline}}</p>
+        <p class="description">{{description}}</p>
+        <div class="downloads">
+          <a class="button primary" href="{{download}}KadrRAW-Setup-x64.exe">
+            <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M0 0h8.3v8.3H0zm9.7 0H18v8.3H9.7zM0 9.7h8.3V18H0zm9.7 0H18V18H9.7z"/></svg>{{setup}}
+          </a>
+          <a class="button" href="{{download}}KadrRAW-Windows-x64.zip">
+            <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" fill="none" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>{{portable}}
+          </a>
+        </div>
+        <p class="fine">{{requirements}}</p>
+      </div>
+      <figure class="hero-art">
+        <div class="frame"><img src="{{base}}assets/railway.webp" alt="{{railway}}" width="1536" height="1024" fetchpriority="high"></div>
+        <figcaption class="notice">{{notice}}</figcaption>
+      </figure>
+    </div>
+    <section class="demo" id="features">
+      <div class="wrap">
+        <div class="section-top">
+          <h2>{{flow}}</h2>
+          <div class="modes" role="group" aria-label="{{modes}}">
+            <button type="button" data-mode="develop" aria-pressed="true">{{develop}}</button>
+            <button type="button" data-mode="cull" aria-pressed="false">{{cull}}</button>
+          </div>
+        </div>
+        <div aria-live="polite">
+          <figure id="develop">
+            <p>{{developNote}}</p>
+            <a class="screen" href="{{base}}assets/develop-{{lang}}.png" target="_blank" rel="noopener">
+              <img src="{{base}}assets/develop-{{lang}}.png" width="1440" height="900" alt="Kadr RAW · {{develop}}">
+            </a>
+          </figure>
+          <figure id="cull">
+            <p>{{cullNote}}</p>
+            <a class="screen" href="{{base}}assets/cull-{{lang}}.png" target="_blank" rel="noopener">
+              <img src="{{base}}assets/cull-{{lang}}.png" width="1440" height="900" loading="lazy" alt="Kadr RAW · {{cull}}">
+            </a>
+          </figure>
+        </div>
+        <div class="caption"><span>{{actual}}</span><a id="zoom" href="{{base}}assets/develop-{{lang}}.png" target="_blank" rel="noopener">{{expand}} ↗</a></div>
+        <div class="benefits">
+          <div><h3>{{recipes}}</h3><p>{{recipesBody}}</p></div>
+          <div><h3>{{banks}}</h3><p>{{banksBody}}</p></div>
+          <div><h3>{{local}}</h3><p>{{localBody}}</p></div>
+        </div>
+      </div>
+    </section>
+    <section class="wrap specs" id="compatibility">
+      <div class="section-top"><h2>{{compatibility}}</h2><a class="accent" href="{{github}}/releases/tag/v{{version}}">{{changes}} {{version}} ↗</a></div>
+      <p>{{limitations}}</p>
+      <table>
+        <thead><tr><th>{{model}}</th><th>{{check}}</th><th>{{usb}}</th></tr></thead>
+        <tbody><tr><th scope="row">FUJIFILM X-T30 II</th><td class="tested"><span>✓</span> {{tested}}</td><td>{{supported}}</td></tr></tbody>
+      </table>
+    </section>
+    <section class="wrap contact" id="contact">
+      <div><h2>{{write}}</h2><p>{{writeBody}}</p></div>
+      <div class="contact-links"><a class="mail" href="mailto:{{email}}">{{email}} ↗</a><a href="{{github}}/issues/new">{{issue}} ↗</a></div>
+    </section>
+  </main>
+  <footer>
+    <div class="wrap foot"><span>© 2026 {{author}}</span><span>{{independent}}</span><a href="{{github}}/blob/main/LICENSE.txt">{{license}}</a><a href="{{github}}">GitHub ↗</a></div>
+  </footer>
+</body>
+</html>
