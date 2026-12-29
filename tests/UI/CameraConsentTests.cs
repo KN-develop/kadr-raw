@@ -85,6 +85,7 @@ namespace RawDesk
                 var win=test.shell.Win;
                 win.ShowActivated=false; win.ShowInTaskbar=false;
                 win.WindowStartupLocation=WindowStartupLocation.Manual; win.Left=-16000; win.Top=-16000;
+                win.WindowState=WindowState.Normal; win.Width=1344; win.Height=904;
                 win.Show();
                 test.Connect("X-T30 II",null);
                 test.Connect("X-T5",false);
