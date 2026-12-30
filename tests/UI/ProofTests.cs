@@ -6,9 +6,7 @@ using System.Text;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Media.Imaging;
 
 namespace RawDesk
@@ -97,19 +95,6 @@ namespace RawDesk
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
         void Click(string name) { Click(shell.Q<Button>(name)); }
-        static void BankColors(Button[] banks,int selected,string phase)
-        {
-            Require(banks.Length==7,"Expected C1–C7");
-            for(int i=0;i<banks.Length;i++)
-            {
-                bool active=i+1==selected; // Zero means no button is highlighted.
-                var fg=banks[i].Foreground as SolidColorBrush;
-                var bg=banks[i].Background as SolidColorBrush;
-                Require(fg!=null && fg.Color==(active?Color.FromRgb(255,180,72):Color.FromRgb(168,172,181)) &&
-                    bg!=null && (active?bg.Color==Color.FromRgb(72,57,35):bg.Color.A==0),
-                    "Wrong C"+(i+1)+" highlight "+phase);
-            }
-        }
         void NoProof(int expected)
         {
             TestSuite.Wait(()=>connect.IsEnabled && Width==96,"Original preview missing");
@@ -127,8 +112,7 @@ namespace RawDesk
             File.WriteAllBytes(Path.Combine(roll,"DSCF0002.JPG"),PreviewTests.Jpeg(1));
             var workspace=new Workspace();
             workspace.Add(new Recipe { Name="Test preset",WB=2,Red=9,Blue=3 });
-            workspace.Banks[0]=new Recipe{ WB=2, Red=1, Blue=-6 };
-            workspace.Banks[1]=new Recipe{ WB=2, Red=-4, Blue=2 };
+            workspace.Banks[0]=new Recipe { Name="Legacy",WB=2,Red=-7,Blue=-6 };
             shell=new Shell(workspace,Open);
             var win=shell.Win;
             win.ShowInTaskbar=false; win.ShowActivated=false;
@@ -140,34 +124,46 @@ namespace RawDesk
             Click("Convert");
             var auto=shell.Q<CheckBox>("AutoProof");
             Require(!workspace.AutoProof && auto.IsChecked==false && auto.IsEnabled,"Auto proof must be opt-in");
-            var banks=shell.Q<StackPanel>("EditPane").Children.OfType<UniformGrid>().Single().Children.OfType<Button>().ToArray();
-
-            BankColors(banks,0,"on first opening a RAF without MakerNote");
+            var editor=shell.Q<StackPanel>("EditPane");
+            var cameraList=editor.Children.OfType<DockPanel>().SelectMany(p=>p.Children.OfType<ComboBox>())
+                .Single(b=>b.Name=="CameraList");
+            var reset=editor.Children.OfType<Button>().Single(b=>b.Name=="ResetFrame");
+            var original=Store.Encode(shell.Active);
             Require(shell.Active.Red==Recipe.Shot,"Initial RAF inherited a working bank");
-            Click(banks[0]); BankColors(banks,1,"before first proof");
+            auto.IsChecked=true; NoProof(0);
+            var camera=Enumerable.Range(1,7).Select(n=>new Recipe {Name="Film "+n,WB=2,Red=n,Blue=-n}).ToArray();
+            camera[1].Red=-4;
+            shell.AcceptCamera(camera);
+            var pcBanks=Store.Encode(workspace.Banks);
+            var cameraBanks=Store.Encode(workspace.Camera);
+            NoProof(0);
+            Require(cameraList.SelectedIndex==-1 && Store.Encode(shell.Active)==original,
+                "Reading banks selected a recipe on a clean RAF");
+            auto.IsChecked=false;
+            cameraList.SelectedIndex=0;
+            Require(shell.ActiveCameraBank==1 && shell.Active.Red==1 && shell.Active!=workspace.Camera[0],
+                "Selecting C1 did not copy the camera recipe");
             Click("Proof"); Upload(1,1); Finish();
             var first=picture.Source;
             shell.SetPair(2,-6);
             TestSuite.Pump(450);
-            Require(picture.Source==first && opens==1,"Manual proof changed after editing");
+            Require(picture.Source==first && opens==1 && shell.ActiveCameraBank==0 && cameraList.SelectedIndex==-1,
+                "A manual edit replaced the proof or kept the camera link");
             TestSuite.Capture(shell,"proof-edited");
-            Click(banks[1]); BankColors(banks,2,"after choosing C2");
-            Click(banks[0]); BankColors(banks,1,"after choosing C1");
             Click("Cull"); Click("Convert");
-            Require(picture.Source==first,"Lost proof after bank or mode switch");
+            Require(picture.Source==first,"Lost manual proof after mode switch");
             Click("ResetProof");
-            BankColors(banks,0,"after proof reset");
             Require(Width==96 && shell.Active.Red==2,"Reset changed the recipe or kept the proof");
-            Click(banks[0]); BankColors(banks,1,"after reselecting C1");
             auto.IsChecked=true;
-            Click("Next"); NoProof(1); BankColors(banks,0,"on an untouched RAF");
+            Click("Next"); NoProof(1);
             auto.IsChecked=false;
-            Require(workspace.Banks[0].Red==2 && shell.Active.Red==Recipe.Shot,"C1 lost or applied to another RAF");
-            Click(banks[0]); BankColors(banks,1,"after choosing the same bank on another RAF");
-            Require(shell.Active.Red==2,"Explicit C1 selection did not restore local settings");
-            Click("Prev"); NoProof(1); BankColors(banks,0,"on returning to the first RAF");
-            Require(shell.Active.Red==2 && shell.Active!=workspace.Banks[0],"Did not restore a private copy of C1 with auto off");
-            Click(banks[0]);
+            Require(cameraList.SelectedIndex==-1 && Store.Encode(shell.Active)==original,
+                "Another RAF inherited the first frame's edits");
+            cameraList.SelectedIndex=0;
+            Require(shell.Active.Red==1,"Editing the first frame changed camera C1");
+            shell.SetPair(2,-5);
+            Click("Prev"); NoProof(1);
+            Require(shell.Active.Red==2 && shell.Active.Blue==-6,"Did not restore the first RAF with auto off");
 
             auto.IsChecked=true;
             TestSuite.Pump(120);
@@ -197,47 +193,49 @@ namespace RawDesk
             Click("Cull"); Click("Convert"); Finish();
             Click("Cull"); Click("Convert"); TestSuite.Pump(450);
             Require(opens==5 && FullProof,"Mode switch repeated an in-flight or finished proof");
-            BankColors(banks,0,"after navigation with auto proof");
-            Require(workspace.Banks[0].Red==8 && shell.Active.Red==2,"Later C1 edits changed the second RAF's saved settings");
-            Click(banks[1]); Upload(6,-4); Finish();
-            BankColors(banks,2,"after automatic proof");
+            Require(shell.Active.Red==2 && shell.Active.Blue==-5,"The second RAF lost its independent edits");
+            Click(reset); NoProof(5);
+            Require(cameraList.SelectedIndex==-1 && Store.Encode(shell.Active)==original,
+                "Restoring file settings retained the edited recipe");
+            cameraList.SelectedIndex=1;
+            Upload(6,-4); Finish();
             shell.SetPair(-3,2); Upload(7,-3);
             shell.SetPair(-2,2);
             Click("ResetProof"); resume.Set(); NoProof(7);
-            BankColors(banks,0,"after resetting during USB");
             Require(shell.Active.Red==-2,"Proof reset changed the current recipe during USB");
 
-            Click(banks[1]); Click("Proof"); Upload(8,-2);
-            BankColors(banks,2,"while USB is busy");
-            Click("Prev"); BankColors(banks,0,"after leaving during USB");
-            Require(workspace.Banks[1].Red==-2 && shell.Active.Red==8,"Wrong settings after leaving during USB");
-            Click("Next"); BankColors(banks,0,"on returning before USB finishes");
+            Click("Proof"); Upload(8,-2);
+            Click("Prev");
+            Require(shell.Active.Red==8,"Wrong settings after leaving during USB");
+            Click("Next");
             TestSuite.Pump(450);
             Require(opens==8 && Width==96 && shell.Active.Red==-2,"Missing restored settings or parallel proof during USB");
             resume.Set(); Upload(9,-2);
-            BankColors(banks,0,"after obsolete USB completion");
             Require(Width==96,"Obsolete USB completion displayed the old proof");
             Finish();
             shell.SetPair(-1,2); // Leave immediately, before the next automatic proof.
             Click("Next"); NoProof(9);
-            BankColors(banks,0,"on JPEG");
             Require(!shell.Q<Button>("Proof").IsEnabled,"Proof enabled on JPEG");
             Require(Store.Read<Workspace>(Store.Settings).AutoProof,"Auto proof setting not saved");
             Click("Cull"); Click("Prev"); NoProof(9);
             Click("Convert"); Upload(10,-1); Finish();
             Click("ResetProof");
-            var camera=Enumerable.Range(1,7).Select(n=>new Recipe {Name="Film "+n,WB=2,Red=n,Blue=-n}).ToArray();
+            Require(Store.Encode(workspace.Banks)==pcBanks && Store.Encode(workspace.Camera)==cameraBanks,
+                "Editing RAF files changed the PC or camera banks");
+            camera[1].Red=6;
             shell.AcceptCamera(camera);
             NoProof(10); // A USB refresh is not a request to apply a recipe.
-            BankColors(banks,0,"after reading camera banks");
-            Require(workspace.Banks[1].Red==-2 && shell.Active.Red==-1,"Private RAF edit leaked into C2 or was lost on camera refresh");
-            var panes=shell.Q<StackPanel>("EditPane").Children.OfType<DockPanel>().ToArray();
-            var actions=panes.SelectMany(p=>p.Children.OfType<Button>()).ToArray();
-            panes.SelectMany(p=>p.Children.OfType<ComboBox>()).Single(b=>b.Name=="CameraList").SelectedIndex=2;
-            Click(actions.Single(b=>b.Name=="ApplyCamera")); Upload(11,3); Finish();
-            BankColors(banks,3,"after explicitly applying camera C3");
-            Click(actions.Single(b=>b.Content as string=="Загрузить")); Upload(12,9); Finish();
-            Require(shell.Active.Red==9 && shell.State.Camera[2].Red==3,"Local preset modified the camera snapshot");
+            Require(workspace.Camera[1].Red==6 && shell.Active.Red==-1 && cameraList.SelectedIndex==-1,
+                "Camera refresh lost the RAF's private settings or selected a bank");
+            Click(reset); NoProof(10);
+            cameraList.SelectedIndex=2;
+            Upload(11,3); Finish();
+            Click(reset); NoProof(11);
+            var preset=workspace.Presets.Single();
+            shell.ApplyRecipe(preset); Upload(12,9); Finish();
+            Require(shell.Active.Red==9 && shell.State.Camera[2].Red==3 &&
+                shell.ActiveLocalPreset==preset && !shell.LocalPresetModified && cameraList.SelectedIndex==-1,
+                "Local preset modified the camera snapshot or retained the bank link");
             var last=picture.Source;
             disconnected=true;
             shell.SetPair(1,1);
@@ -270,8 +268,8 @@ namespace RawDesk
             Require(!shell.Q<Button>("ResetProof").IsVisible && !shell.Q<Button>("Proof").IsEnabled,
                 "Exported JPEG retained proof controls");
             Click("ReturnRaw"); NoProof(16);
-            BankColors(banks,0,"after returning from an exported JPEG");
-            Require(shell.Active.Name=="Test preset" && shell.Active.Red==3,"Returning from export lost the RAF's edited preset");
+            Require(shell.ActiveLocalPreset==preset && shell.LocalPresetModified && shell.Active.Red==3 &&
+                preset.Red==9 && shell.ActiveCameraBank==0,"Returning from export lost the RAF's edited preset");
         }
 
         internal static void Check()

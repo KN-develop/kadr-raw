@@ -116,7 +116,7 @@ namespace RawDesk
         {
             var old=Store.LegacyCollection(state);
             if(old==null) return;
-            var answer=MessageBox.Show(L.F("Перенести в «Мои рецепты» все {0} рецептов из прежней поставки?",old.Length)+"\n\n"+
+            var answer=MessageBox.Show(L.F("Перенести в «Локальные рецепты» все {0} рецептов из прежней поставки?",old.Length)+"\n\n"+
                 L.T("Если выбрать «Нет», в библиотеке останутся только ваши рецепты. Рабочие банки сохранятся в любом случае. ")+
                 L.F("Копия прежних настроек и библиотеки сохранена в папке\n{0}",Store.Root),
                 L.T("Kadr RAW   ·   Перенос библиотеки"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No);
@@ -395,7 +395,6 @@ namespace RawDesk
             UpdateSelectionActions();
             refreshBanks.IsEnabled=!busy;
             syncBalance.IsEnabled=!busy && State.Camera!=null && synced;
-            saveCamera.IsEnabled=UsingBank && !busy && State.Camera!=null && synced;
             UpdateFrameWrite();
             writePreset.IsEnabled=selectedPreset!=null && !busy;
             B("Connect").IsEnabled=!busy;

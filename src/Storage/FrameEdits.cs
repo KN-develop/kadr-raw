@@ -10,6 +10,11 @@ namespace RawDesk
         {
             public int Version;
             public Recipe Settings;
+            // Only the last explicitly applied bank can become active again after undoing edits.
+            public int CameraBank;
+            public int PreviousBank;
+            public string PresetId;
+            internal int BankOrigin { get { return CameraBank!=0?CameraBank:PreviousBank; } }
             // Null for a whole preset or bank. For individual corrections keep
             // the baseline so ChangesFrom works even before the RAF is decoded.
             public Recipe Original;
@@ -32,16 +37,25 @@ namespace RawDesk
             string path=PathFor(frame);
             if(!File.Exists(path)) return null;
             saved=Store.Read<Snapshot>(path);
-            if(saved.Version!=1 || saved.Settings==null)
+            if(saved.Version!=1 || saved.Settings==null || saved.CameraBank<0 || saved.CameraBank>7 ||
+                saved.PreviousBank<0 || saved.PreviousBank>7 || (saved.CameraBank!=0 && saved.PreviousBank!=0) ||
+                (saved.PresetId!=null && saved.BankOrigin!=0))
                 throw new InvalidDataException(L.T("Неизвестный формат настроек кадра."));
             saved.Settings.Check();
             if(saved.Original!=null) saved.Original.Check();
             return saved;
         }
 
-        internal void Remember(Frame frame,Recipe settings,Recipe original)
+        internal static int LinkedBank(Recipe settings,int origin,Recipe[] camera)
         {
-            pending[frame]=new Snapshot { Version=1, Settings=settings.Copy(), Original=original };
+            return origin>0 && camera!=null && settings.SameAdjustments(camera[origin-1])?origin:0;
+        }
+
+        internal void Remember(Frame frame,Recipe settings,Recipe original,int bankOrigin,string presetId,Recipe[] camera)
+        {
+            int linked=LinkedBank(settings,bankOrigin,camera);
+            pending[frame]=new Snapshot { Version=1, Settings=settings.Copy(), Original=original,
+                CameraBank=linked, PreviousBank=linked==0?bankOrigin:0, PresetId=presetId };
         }
 
         internal void Reset(Frame frame) { pending[frame]=null; }

@@ -1,0 +1,161 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+
+namespace RawDesk
+{
+    internal static class CorrectionMenuTests
+    {
+        static void Require(bool ok,string detail)
+        {
+            if(!ok) throw new Exception("Correction menu: "+detail);
+        }
+
+        static Shell Open(Workspace state,string folder,string file)
+        {
+            var shell=new Shell(state,delegate { throw new Exception("Unexpected USB request"); });
+            var win=shell.Win;
+            win.ShowInTaskbar=false; win.ShowActivated=false;
+            win.WindowStartupLocation=WindowStartupLocation.Manual; win.Left=-16000; win.Top=-16000;
+            win.WindowState=WindowState.Normal; win.Width=1344; win.Height=904;
+            win.Show(); shell.OpenFolder(folder,file);
+            TestSuite.Wait(()=>state.LastFile==file && shell.Q<Image>("Picture").Source!=null,"Missing "+file);
+            return shell;
+        }
+
+        static ContextMenu RightClick(Shell shell,Frame target,string part="thumbnail")
+        {
+            var strip=shell.Q<ListBox>("Strip");
+            var selection=shell.SelectedFrames();
+            var current=selection.Single(f=>f.IsCurrent);
+            strip.ScrollIntoView(target); strip.UpdateLayout();
+            var card=(ListBoxItem)strip.ItemContainerGenerator.ContainerFromItem(target);
+            var hit=(UIElement)card.Template.FindName(part,card);
+            foreach(var route in new[]{Mouse.PreviewMouseDownEvent,Mouse.PreviewMouseUpEvent})
+            {
+                var click=new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Right)
+                    {RoutedEvent=route};
+                hit.RaiseEvent(click);
+                if(route==Mouse.PreviewMouseDownEvent) Require(click.Handled,"ListBox may change selection on right click");
+            }
+            Require(selection.SequenceEqual(shell.SelectedFrames()) && current.IsCurrent,
+                "Right click changed the selection or current frame");
+            var menu=shell.correctionMenu;
+            Require((menu!=null && menu.IsOpen)==target.IsRaf,"Wrong menu availability on "+target.Name);
+            return menu;
+        }
+
+        static MenuItem Item(ContextMenu menu,string name)
+        {
+            return menu.Items.OfType<MenuItem>().Single(i=>i.Name==name);
+        }
+
+        static void Run(Shell shell,ContextMenu menu,string name)
+        {
+            var item=Item(menu,name);
+            Require(item.IsEnabled,"Disabled command "+name);
+            item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+            menu.IsOpen=false;
+            TestSuite.Wait(()=>!shell.PastingAdjustments,"Pasting adjustments did not finish");
+        }
+
+        internal static void Check()
+        {
+            var previous=Store.Root;
+            var root=Directory.CreateDirectory(Path.Combine("build","corrections-"+Guid.NewGuid().ToString("N")));
+            var roll=root.CreateSubdirectory("roll").FullName;
+            Store.Root=root.FullName;
+            Shell shell=null;
+            try
+            {
+                var jpeg=PreviewTests.Jpeg(0);
+                var tagged=PreviewTests.Raf(FujiMetadataTests.Sample(false).Concat(jpeg.Skip(2)).ToArray());
+                var plain=PreviewTests.Raf(jpeg);
+                foreach(string name in new[]{"A","B","C","D","E","F"})
+                    File.WriteAllBytes(Path.Combine(roll,name+".RAF"),name=="B"?plain:tagged);
+                File.WriteAllBytes(Path.Combine(roll,"A.JPG"),jpeg);
+                File.WriteAllBytes(Path.Combine(roll,"Z.NEF"),RawPreviewTests.Sample(".NEF"));
+                shell=Open(new Workspace(),roll,"A.RAF");
+                var strip=shell.Q<ListBox>("Strip");
+                var files=strip.Items.Cast<Frame>().ToDictionary(f=>f.Name);
+                RightClick(shell,files["A.JPG"]);
+                RightClick(shell,files["Z.NEF"]);
+                var empty=RightClick(shell,files["A.RAF"]);
+                Require(!Item(empty,"CopyAdjustments").IsEnabled && !Item(empty,"PasteAdjustments").IsEnabled,
+                    "Clean RAF or empty clipboard enabled a command");
+                empty.IsOpen=false;
+
+                shell.Q<Button>("Convert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                shell.SetPair(-5,7);
+                var source=Store.Encode(shell.Active);
+                shell.SelectCard(strip.Items.IndexOf(files["C.RAF"]),ModifierKeys.Shift);
+                TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"Missing current target");
+                shell.Mark(3);
+                var group=shell.SelectedFrames();
+                Require(group.Length==4 && files["C.RAF"].IsCurrent,"Missing mixed selection");
+                Run(shell,RightClick(shell,files["A.RAF"],"picked"),"CopyAdjustments");
+                Run(shell,RightClick(shell,files["B.RAF"]),"PasteAdjustments");
+                var edits=new FrameEdits();
+                var b=edits.Read(files["B.RAF"]);
+                Require(b!=null && b.Original!=null && b.Original.Highlights==Recipe.Shot &&
+                    b.Settings.Highlights==Recipe.Shot && b.Settings.Red==-5,"Manual paste replaced target metadata");
+                Require(shell.Active.Red==-5 && shell.Active.Blue==7 && shell.Active.Highlights==-2 &&
+                    shell.DevelopmentSettings().Highlights==Recipe.Shot,"Current RAF did not update");
+                var a=edits.Read(files["A.RAF"]);
+                Require(a!=null && Store.Encode(a.Settings)==source && edits.Read(files["A.JPG"])==null &&
+                    group.SequenceEqual(shell.SelectedFrames()) && files["C.RAF"].IsCurrent &&
+                    group.All(f=>f.Label==3),"Group paste changed the source, JPEG, selection or labels");
+
+                // In Cull, paste outside the selection without switching away from the JPEG.
+                shell.SelectCard(strip.Items.IndexOf(files["D.RAF"]),ModifierKeys.None);
+                TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"Missing camera recipe source");
+                shell.AcceptCamera(Enumerable.Range(1,7).Select(n=>new Recipe {Name="Film "+n,WB=2,Red=n,Highlights=-2}).ToArray());
+                shell.ApplyCameraBank(2);
+                var bank=Store.Encode(shell.Active);
+                shell.Q<Button>("Cull").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                shell.SelectCard(strip.Items.IndexOf(files["F.RAF"]),ModifierKeys.None);
+                shell.SelectCard(strip.Items.IndexOf(files["A.JPG"]),ModifierKeys.Control);
+                Run(shell,RightClick(shell,files["D.RAF"]),"CopyAdjustments");
+                Run(shell,RightClick(shell,files["E.RAF"]),"PasteAdjustments");
+                var saved=edits.Read(files["E.RAF"]);
+                Require(saved!=null && saved.CameraBank==3 && saved.Original==null &&
+                    Store.Encode(saved.Settings)==bank,"Full bank was not copied");
+                Require(files["A.JPG"].IsCurrent && shell.SelectedFrames().Length==2 &&
+                    edits.Read(files["F.RAF"])==null,"Paste outside the selection affected the selection");
+                shell.Win.Close();
+                shell=Open(Store.LoadWorkspace(),roll,"E.RAF");
+                shell.Q<Button>("Convert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Require(Store.Encode(shell.Active)==bank && shell.DevelopmentSettings().Highlights==-2,
+                    "Restart lost the bank or turned it into relative corrections");
+                Require(shell.Q<ListBox>("Strip").Items.Cast<Frame>().Count(f=>f.Label==3)==4,"Lost saved labels");
+                var local=new Recipe {Name="Amber",Folder="Travel",WB=2,Red=1,Blue=-1};
+                shell.State.Presets.Add(local);
+                shell.ApplyRecipe(local);
+                shell.SetPair(-6,4);
+                var exposure=shell.Q<StackPanel>("EditPane").Children.OfType<Grid>()
+                    .Single(g=>g.Children.OfType<TextBlock>().Any(t=>t.Text=="Экспозиция, EV"));
+                exposure.Children.OfType<ComboBox>().Single().SelectedIndex=10;
+                files=shell.Q<ListBox>("Strip").Items.Cast<Frame>().ToDictionary(f=>f.Name);
+                Run(shell,RightClick(shell,files["E.RAF"]),"CopyAdjustments");
+                shell.SetPair(1,-1);
+                Run(shell,RightClick(shell,files["F.RAF"]),"PasteAdjustments");
+                saved=edits.Read(files["F.RAF"]);
+                Require(saved.CameraBank==0 && saved.PresetId==local.LocalId && local.LocalId!=null &&
+                    saved.Settings.Red==-6 && saved.Settings.Exposure==3,"Clipboard lost frozen EV, edits or source");
+                shell.SelectCard(shell.Q<ListBox>("Strip").Items.IndexOf(files["F.RAF"]),ModifierKeys.None);
+                Require(shell.ActiveLocalPreset==local && shell.LocalPresetModified && shell.Active.Exposure==3,
+                    "Pasted recipe was not restored as a modified local recipe");
+                Console.WriteLine("Correction menu OK: right click, mixed selection, relative edits, full bank, restart.");
+            }
+            finally
+            {
+                if(shell!=null && shell.Win.IsVisible) shell.Win.Close();
+                TestSuite.Pump(100); Store.Root=previous;
+                root.Delete(true);
+            }
+        }
+    }
+}

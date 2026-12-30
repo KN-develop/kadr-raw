@@ -100,7 +100,6 @@ namespace RawDesk
             foreach(var name in names) File.WriteAllBytes(Path.Combine(roll,name),name.EndsWith(".RAF")?raf:jpeg);
             var profiles=new List<int>();
             var state=new Workspace{Advance=true};
-            state.Banks[0]=new Recipe{ WB=2, Red=4, Blue=-1 };
             var shell=new Shell(state,()=>DevelopTests.ExportCamera(raf,roll,p=>profiles.Add(BitConverter.ToInt32(p,561))));
             var win=shell.Win;
             try
@@ -165,7 +164,10 @@ namespace RawDesk
                 shell.SelectCard(0,ModifierKeys.None); shell.SelectCard(2,ModifierKeys.Shift);
                 shell.SelectCard(1,ModifierKeys.Control); shell.SelectCard(1,ModifierKeys.Control);
                 Group(shell,"A.RAF","A.JPG","B.RAF");
-                shell.Switch(0);
+                TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"Missing active JPEG before applying a recipe");
+                var recipe=new Recipe { WB=2, Red=4, Blue=-1 };
+                shell.ApplyRecipe(recipe);
+                Check(shell.Active!=recipe && shell.Active.Red==4,"Mixed selection did not take a copy of the recipe");
                 Check(profiles.Count==0 && Directory.GetFiles(roll).Length==5,"Cancelled export");
                 Confirm(shell,false,true,2);
                 TestSuite.Wait(()=>shell.Q<Button>("Connect").IsEnabled && list.Items.Count==7,"Batch outputs");

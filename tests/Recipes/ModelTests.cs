@@ -118,6 +118,68 @@ namespace RawDesk
             Check(!File.Exists(presetPath + ".bak"), "unexpected sidecar");
         }
 
+        private static void Corrections()
+        {
+            var original=new Recipe {Name="Source",Folder="A",Film=3,Exposure=0,Highlights=-2,
+                WB=2,Red=3,Blue=-1,Kelvin=4900};
+            var destination=new Recipe {Name="Destination",Folder="B",Film=11,Exposure=2,Highlights=3,
+                WB=4,Red=-6,Blue=8,Kelvin=7200};
+            destination.Pair(2).B=5;
+            destination.Pair(8).R=1;
+            var source=original.Copy();
+            source.Name="Renamed"; source.Folder="Elsewhere";
+            source.Film=Recipe.Shot;
+            Check(!source.HasCorrections(original) &&
+                Store.Encode(source.CorrectionsOn(original,destination))==Store.Encode(destination),
+                "labels or inherited settings counted as corrections");
+            source.Exposure=-3;
+            Check(source.HasCorrections(original),"exposure correction missing");
+            var pasted=source.CorrectionsOn(original,destination);
+            Check(pasted.Exposure==-3 && pasted.Film==11 && pasted.Highlights==3 && pasted.Name=="Destination" &&
+                pasted.Folder=="B" && pasted.WB==4 && pasted.Red==-6 && pasted.Blue==8 && pasted.Kelvin==7200 &&
+                pasted.Pair(2).B==5,"source settings leaked into a different RAF");
+            Check(pasted.ChangesFrom(destination).WB==Recipe.Shot &&
+                pasted.ChangesFrom(destination).Highlights==Recipe.Shot,"paste forced unedited settings on export");
+
+            source.Exposure=0;
+            source.Red=-4;
+            pasted=source.CorrectionsOn(original,destination);
+            Check(pasted.WB==2 && pasted.Red==-4 && pasted.Blue==-1 && pasted.Kelvin==7200 &&
+                pasted.Pair(4).R==-6,"active WB mode and pair were split");
+            source.Red=original.Red;
+            source.WB=4;
+            pasted=source.CorrectionsOn(original,destination);
+            Check(pasted.WB==4 && pasted.Red==0 && pasted.Blue==0,"mode switch must transfer its zero pair");
+            source.WB=0x8007;
+            pasted=source.CorrectionsOn(original,destination);
+            Check(pasted.Kelvin==source.Kelvin,"Selecting Kelvin mode must carry its active temperature");
+
+            source=original.Copy();
+            source.Pair(8).R=-7;
+            Check(source.HasCorrections(original) && source.ChangesFrom(original).WB==Recipe.Shot,
+                "inactive shift lost or applied as active WB");
+            pasted=source.CorrectionsOn(original,destination);
+            Check(pasted.WB==4 && pasted.Pair(8).R==-7 && pasted.Pair(2).B==5,"wrong inactive pair transferred");
+            source.Pair(8).R=0;
+            Check(!source.HasCorrections(original),"reverted shift counted as a correction");
+            source.Kelvin=5400;
+            Check(source.HasCorrections(original) && source.CorrectionsOn(original,destination).Kelvin==5400 &&
+                source.ChangesFrom(original).WB==Recipe.Shot,"inactive temperature handling");
+            original.WB=source.WB=0x8007;
+            pasted=source.CorrectionsOn(original,destination);
+            Check(pasted.WB==0x8007 && pasted.Kelvin==5400 && source.ChangesFrom(original).WB==0x8007,
+                "active temperature did not select Kelvin mode");
+
+            var preset=new Recipe {Name="Film",Folder="Library",WB=Recipe.Shot};
+            foreach(var pair in preset.Shifts) { pair.R=7; pair.B=-6; }
+            var full=preset.CorrectionsOn(null,destination);
+            Check(preset.HasCorrections(null) && Store.Encode(full)==Store.Encode(preset),
+                "full preset failed to preserve inheritance or its shift table");
+            full.Pair(2).R=0; pasted.Pair(4).B=0; pasted.Pair(0x8007).R=9;
+            Check(preset.Pair(2).R==7 && destination.Blue==8 && source.Red==0 && original.Red==0,
+                "pasted settings share shifts with another recipe");
+        }
+
         private static void PresetFolders()
         {
             var workspace=new Workspace();
@@ -231,6 +293,7 @@ namespace RawDesk
             try
             {
                 InvalidData();
+                Corrections();
                 ImportFuji();
                 PresetFolders();
                 MatrixRoundTrip();

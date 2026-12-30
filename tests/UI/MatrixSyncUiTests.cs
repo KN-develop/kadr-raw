@@ -137,7 +137,7 @@ namespace RawDesk
             var banks=Store.Encode(state.Banks);
             var library=Store.Encode(state.Presets);
             var writePreset=Find<Button>(editor,"WritePreset");
-            Check(!Find<Button>(editor,"SaveCamera").IsEnabled && state.Camera==null,"unexpected working bank");
+            Check(!Find<ComboBox>(editor,"CameraList").IsEnabled && state.Camera==null,"unexpected bank without a RAF");
             // The picker must use the highlighted leaf, including on the first USB read.
             Drive(Find<Button>(editor,"BrowsePresets"),picker=>
             {
@@ -163,6 +163,12 @@ namespace RawDesk
             });
             Check(camera.Reads>0 && camera.Writes.Count==0 && Store.Encode(state.Banks)==banks,
                 "first read or cancellation changed banks");
+            Drive(Find<Button>(editor,"SyncBalance"),scope=>Click(Find<Button>(scope,"ReadMatrices")),preview=>
+            {
+                Check(!Find<Button>(preview,"ToCamera").IsEnabled && Find<Button>(preview,"ToPC").IsEnabled,
+                    "empty PC copy must not overwrite WB in the camera");
+                preview.Close();
+            });
             Drive(writePreset,write=>
             {
                 Find<ComboBox>(write,"WriteDestination").SelectedIndex=2;
@@ -176,8 +182,7 @@ namespace RawDesk
                 Store.Encode(state.Presets)==library && !state.BankEdited.Any(x=>x),"direct write changed PC state");
             var backup=Store.Import(Directory.GetFiles(Path.Combine(Store.Root,"backups"),"*-C3.kadr").Single());
             Check(backup.Name=="Third","wrong backup for direct write");
-            // An active, unedited PC bank must not become the source or be overwritten.
-            shell.Switch(0);
+            // A direct library write must not become the frame's active recipe.
             Drive(writePreset,write=>
             {
                 Find<ComboBox>(write,"WriteDestination").SelectedIndex=0;
@@ -262,8 +267,18 @@ namespace RawDesk
             Check(!send.IsVisible && !send.IsEnabled,"frame write available on JPEG");
             shell.SelectCard(0,System.Windows.Input.ModifierKeys.None);
             TestSuite.Wait(()=>send.IsVisible && send.IsEnabled,"frame write unavailable on returning to RAF");
-            shell.Switch(1);
-            Check(!send.IsVisible && Find<Button>(editor,"SaveCamera").IsEnabled,"ambiguous bank and frame actions");
+            Click(Find<Button>(editor,"ResetFrame"));
+            var cameraList=Find<ComboBox>(editor,"CameraList");
+            var writes=camera.Writes.Count;
+            cameraList.SelectedIndex=2;
+            Check(send.IsVisible && shell.Active.Name=="Third" && shell.Active!=state.Camera[2] &&
+                shell.Active.Red==state.Camera[2].Red && shell.Active.Blue==state.Camera[2].Blue &&
+                Store.Encode(state.Banks)==banks && camera.Writes.Count==writes,"camera to RAF used an intermediate bank");
+            TestSuite.Capture(shell,"camera-to-frame");
+            Click(Find<Button>(editor,"ResetFrame"));
+            Check(Find<TextBlock>(editor,"FrameRecipe").Text.Contains("Оригинал") &&
+                shell.Active.Name==Recipe.DefaultName,"reset retained camera recipe");
+            TestSuite.Capture(shell,"original-frame");
         }
 
         void Exercise()
@@ -295,8 +310,8 @@ namespace RawDesk
             Check(Directory.GetFiles(backups,"*.kadr").Length==7 &&
                 Store.Encode(Store.LoadWorkspace().Banks)==Store.Encode(state.Banks),"missing PC backups or saved shifts");
 
-            shell.Switch(0);
-            shell.SetPair(7,-8);
+            state.Banks[0].Red=7;
+            state.Banks[0].Blue=-8;
             var edited=Store.Encode(state.Banks);
             Refresh();
             Check(Store.Encode(state.Banks)==edited,"quick refresh discarded local edits or inactive shifts");
@@ -312,9 +327,20 @@ namespace RawDesk
             Check(backup.Name=="First" && backup.Kelvin==4100 && backup.Pair(4).R==-5,"missing original C1 matrix");
 
             local.Pair(4).B=8; local.Kelvin=4800;
-            Drive(Find<Button>(editor,"SaveCamera"),write=>
+            var roll=Directory.CreateDirectory(Path.Combine(Store.Root,"roll")).FullName;
+            File.WriteAllBytes(Path.Combine(roll,"A.RAF"),PreviewTests.Raf(PreviewTests.Jpeg(1)));
+            shell.OpenFolder(roll,"A.RAF");
+            TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"Missing RAF for local copy");
+            Drive(Find<Button>(editor,"PresetMenu"),menu=>Click(Find<Button>(menu,"ShowLocalCopies")),copies=>
+            {
+                Find<ComboBox>(copies,"LocalCopies").SelectedIndex=0;
+                Click(Find<Button>(copies,"ApplyLocalCopy"));
+            });
+            Check(shell.Active!=local && Store.Encode(shell.Active)==Store.Encode(local),"local copy not applied independently");
+            Drive(Find<Button>(editor,"WriteFrame"),write=>
             {
                 Check(write.Name=="WriteBank","missing bank write dialog");
+                Find<TextBox>(write,"WriteName").Text=local.Name;
                 var full=Find<CheckBox>(write,"IncludeMatrix");
                 Check(full.IsChecked==false && full.IsEnabled,"full write must be opt-in");
                 full.IsChecked=true;
@@ -347,7 +373,7 @@ namespace RawDesk
                 Store.Root=dir.CreateSubdirectory("frame").FullName;
                 test=new MatrixSyncUiTests();
                 test.DirectFrame();
-                Console.WriteLine("WB sync UI OK: cancel, 98 pairs, quick refresh, working banks, library and current RAF writes.");
+                Console.WriteLine("WB sync UI OK: cancel, 98 pairs, local copies, camera to frame, library and current RAF writes.");
             }
             finally
             {

@@ -78,6 +78,45 @@ namespace RawDesk
             public int Version { get; set; }
             public List<Recipe> Presets { get; set; }
             public string MigratedFrom { get; set; }
+            public Dictionary<string,string[]> PresetIds { get; set; }
+
+            // Folder cannot contain a newline. A slash is legal in a legacy recipe name.
+            static string Key(Recipe recipe) { return recipe.Folder+"\n"+recipe.Name; }
+
+            internal void RestoreIds()
+            {
+                if(PresetIds==null) return;
+                foreach(var group in Presets.GroupBy(Key))
+                {
+                    string[] ids;
+                    if(!PresetIds.TryGetValue(group.Key,out ids)) continue;
+                    if(ids==null || ids.Length!=group.Count() || ids.Any(id=>id==null))
+                        throw new InvalidDataException(L.T("Неизвестный формат библиотеки рецептов."));
+                    int i=0;
+                    foreach(var recipe in group) recipe.LocalId=ids[i++];
+                }
+                CheckIds();
+            }
+
+            void CheckIds()
+            {
+                var seen=new HashSet<Guid>();
+                foreach(var recipe in Presets)
+                {
+                    Guid id;
+                    if(recipe.LocalId!=null && (recipe.LocalId.Length!=32 ||
+                        !Guid.TryParseExact(recipe.LocalId,"N",out id) || id==Guid.Empty || !seen.Add(id)))
+                        throw new InvalidDataException(L.T("Неизвестный формат библиотеки рецептов."));
+                }
+            }
+
+            internal void Write(Workspace state)
+            {
+                // Preserve distinct entries even if an old file contains identical paths.
+                PresetIds=Presets.GroupBy(Key).ToDictionary(g=>g.Key,g=>g.Select(p=>p.LocalId??state.PresetId(p)).ToArray());
+                CheckIds();
+                Save(Library,this);
+            }
         }
 
         sealed class LegacyLibrary
@@ -117,6 +156,7 @@ namespace RawDesk
             if (migrate) state.Version = Workspace.CurrentVersion;
             state.Presets = library.Presets;
             state.Check();
+            library.RestoreIds();
             if (!migrate) return state;
 
             var old = Read<LegacyLibrary>(Settings);
@@ -136,7 +176,7 @@ namespace RawDesk
                     if (existing == null || Encode(existing) != Encode(recipe)) state.Add(recipe);
                 }
                 library.MigratedFrom = id;
-                Save(Library, library);
+                library.Write(state);
             }
             state.Presets = library.Presets;
             Save(Settings, state);
@@ -162,7 +202,7 @@ namespace RawDesk
         public static void SaveWorkspace(Workspace state, bool presetsChanged)
         {
             state.Check(presetsChanged);
-            if (presetsChanged) Save(Library, new LibraryFile { Version = 1, Presets = state.Presets });
+            if (presetsChanged) new LibraryFile { Version = 1, Presets = state.Presets }.Write(state);
             Save(Settings, state);
         }
 

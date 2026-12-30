@@ -104,7 +104,7 @@ namespace RawDesk
         {
             Click(shell,"SelectAll");
             Require(shell.SelectedFrames().Select(f=>f.Name).SequenceEqual(new[]{"A.RAF","B.RAF"}),"Batch selection");
-            shell.Switch(0);
+            shell.ApplyRecipe(new Recipe { WB=2,Red=3,Blue=-6 });
             bool confirmed=false;
             shell.Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate
             {
@@ -127,6 +127,7 @@ namespace RawDesk
             Require(!crop.IsVisible || !crop.IsEnabled,"Can crop an exported JPEG");
             Click(shell,"ReturnRaw");
             Picture(shell,"A.RAF",64,64);
+            Require(shell.Active.Red==3 && shell.Active.Blue==-6,"Returning to the cropped RAF lost its recipe");
         }
 
         internal static void Check()
@@ -146,7 +147,6 @@ namespace RawDesk
                 BitConverter.GetBytes(512).Reverse().ToArray().CopyTo(raf,104);
                 File.WriteAllBytes(a,raf); File.WriteAllBytes(b,raf);
                 var state=new Workspace();
-                state.Banks[0]=new Recipe { WB=2,Red=3,Blue=-6 };
                 int writes=0,saves=0;
                 shell=new Shell(state,()=>DevelopTests.ExportCamera(raf,roll,p=>writes++,(path,original)=>
                 {

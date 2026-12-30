@@ -7,6 +7,40 @@
   <SolidColorBrush x:Key="gold" Color="#FFB448"/>
   <SolidColorBrush x:Key="muted" Color="#A1A5AD"/>
   <SolidColorBrush x:Key="stroke" Color="#36383D"/>
+  <Style x:Key="adjustmentsMenu" TargetType="ContextMenu">
+   <Setter Property="Foreground" Value="#ECEEF1"/>
+   <Setter Property="FontFamily" Value="Segoe UI"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="ContextMenu">
+     <Border Background="#26282D" BorderThickness="1" BorderBrush="#52555C" CornerRadius="6" Padding="4">
+      <StackPanel>
+       <TextBlock Text="{TemplateBinding Tag}" Foreground="#A8ACB5" Margin="9,4,9,6" FontSize="12"
+                  TextTrimming="CharacterEllipsis" MaxWidth="310" HorizontalAlignment="Left"/>
+       <Border Height="1" Background="#41434A" Margin="6,0,6,3"/>
+       <ItemsPresenter/>
+      </StackPanel>
+     </Border>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
+  <Style x:Key="adjustmentsAction" TargetType="MenuItem">
+   <Setter Property="Foreground" Value="#ECEEF1"/>
+   <Setter Property="Template">
+    <Setter.Value><ControlTemplate TargetType="MenuItem">
+     <Border x:Name="body" CornerRadius="4" Padding="9,7,14,7" Background="Transparent">
+      <StackPanel Orientation="Horizontal">
+       <TextBlock Text="{TemplateBinding Icon}" FontFamily="Segoe MDL2 Assets" Margin="0,0,10,0" VerticalAlignment="Center"/>
+       <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+      </StackPanel>
+     </Border>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="body" Property="Background" Value="#494238"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter TargetName="body" Property="Opacity" Value=".42"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate></Setter.Value>
+   </Setter>
+  </Style>
   <Style x:Key="panelDivider" TargetType="GridSplitter">
    <Setter Property="Width" Value="8"/>
    <Setter Property="HorizontalAlignment" Value="Stretch"/>
@@ -115,11 +149,11 @@
    <Setter Property="Template">
     <Setter.Value><ControlTemplate TargetType="ComboBox">
      <Grid>
-      <ToggleButton x:Name="toggle" Focusable="False" ClickMode="Press" Background="#303238" Foreground="{TemplateBinding Foreground}"
+      <ToggleButton x:Name="toggle" Focusable="False" ClickMode="Press" Background="#303238" BorderBrush="Transparent" Foreground="{TemplateBinding Foreground}"
         IsChecked="{Binding IsDropDownOpen,Mode=TwoWay,RelativeSource={RelativeSource TemplatedParent}}">
        <ToggleButton.Template>
         <ControlTemplate TargetType="ToggleButton">
-         <Border x:Name="field" CornerRadius="4" Background="{TemplateBinding Background}" Padding="9,4">
+         <Border x:Name="field" CornerRadius="4" Background="{TemplateBinding Background}" Padding="8,3" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}">
           <DockPanel><Path DockPanel.Dock="Right" Data="M0,0 L4,4 L8,0" Stroke="#BDC0C7" StrokeThickness="1.25" VerticalAlignment="Center" Margin="6,0,1,0"/>
            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Text="{Binding SelectedItem, RelativeSource={RelativeSource AncestorType={x:Type ComboBox}}}"/>
           </DockPanel>
@@ -129,13 +163,23 @@
        </ToggleButton.Template>
 
       </ToggleButton>
+      <TextBlock x:Name="bankPrompt" Text="Выберите банк камеры" Margin="9,0,28,0" VerticalAlignment="Center"
+                 TextTrimming="CharacterEllipsis" IsHitTestVisible="False" Visibility="Collapsed"/>
       <Popup x:Name="PART_Popup" IsOpen="{TemplateBinding IsDropDownOpen}" Placement="Bottom" Focusable="False" AllowsTransparency="True">
        <Border Background="#282A2F" BorderBrush="#464950" BorderThickness="1" CornerRadius="4" Padding="2" MinWidth="{Binding ActualWidth,ElementName=toggle}" MaxHeight="{TemplateBinding MaxDropDownHeight}">
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"><ItemsPresenter/></ScrollViewer>
        </Border>
       </Popup>
      </Grid>
-     <ControlTemplate.Triggers><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".38"/></Trigger></ControlTemplate.Triggers>
+     <ControlTemplate.Triggers>
+      <Trigger Property="Tag" Value="ChooseBank"><Setter TargetName="bankPrompt" Property="Visibility" Value="Visible"/></Trigger>
+      <Trigger Property="Tag" Value="ActiveBank">
+       <Setter TargetName="toggle" Property="Background" Value="#483923"/>
+       <Setter TargetName="toggle" Property="BorderBrush" Value="#826332"/>
+       <Setter TargetName="toggle" Property="Foreground" Value="{StaticResource gold}"/>
+      </Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".38"/></Trigger>
+     </ControlTemplate.Triggers>
     </ControlTemplate></Setter.Value>
    </Setter>
   </Style>

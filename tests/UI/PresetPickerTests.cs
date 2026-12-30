@@ -68,7 +68,15 @@ namespace RawDesk
                 shell.ImportPresets(new[]{first,second});
                 Require(browse.IsVisible && Store.LoadWorkspace().Presets.Count==2,"manual import");
                 Require(Store.Encode(shell.Active)==original,"import applied a recipe automatically");
-                shell.Switch(0);
+                NextDialog(shell,p=>
+                {
+                    var tree=p.Children.OfType<TreeView>().Single();
+                    var target=tree.Items.OfType<TreeViewItem>().Single(t=>t.Tag==state.Presets[0]);
+                    target.IsSelected=true;
+                });
+                Click(browse);
+                Require(shell.ActiveLocalPreset==state.Presets[0] && shell.Active.Red==1,
+                    "Selecting a leaf did not apply it immediately");
                 NextDialog(shell,p=>
                 {
                     var search=p.Children.OfType<Grid>().Single().Children.OfType<TextBox>().Single();
@@ -77,6 +85,7 @@ namespace RawDesk
                     search.Text="nothing here";
                     Require(tree.Items.Count==0 && !Default(p).IsEnabled,"empty search retains a choice");
                     search.Text="лето утро";
+                    Require(shell.ActiveLocalPreset==state.Presets[0],"Searching applied the first result");
                     var group=(TreeViewItem)tree.Items[0];
                     var sub=(TreeViewItem)group.Items[0];
                     Require(group.IsExpanded && sub.IsExpanded && sub.Items.Count==1,"nested search results");
@@ -86,7 +95,8 @@ namespace RawDesk
                     Click(Default(p));
                 });
                 Click(browse);
-                Require(shell.Active.Red==3 && shell.Active.Folder==state.Presets[1].Folder,"loaded the same name from root");
+                Require(shell.Active.Red==3 && shell.Active.Folder==state.Presets[1].Folder &&
+                    shell.Active!=state.Presets[1],"expected a private copy of the nested recipe on the RAF");
                 NextDialog(shell,p=>
                 {
                     p.Children.OfType<Grid>().Single().Children.OfType<TextBox>().Single().Text=" Мои / Плёнка / Цвет ";
@@ -94,6 +104,10 @@ namespace RawDesk
                 });
                 Click(actions.Single(b=>(b.Content as string)=="Сохранить как…"));
                 Require(state.Presets.Count==3 && state.Presets[2].Folder=="Мои/Плёнка/Цвет","save in new folder");
+                Require(shell.ActiveLocalPreset==state.Presets[2] && !shell.LocalPresetModified,
+                    "Save as did not select the new recipe");
+                shell.SetPair(-5,2);
+                var id=shell.ActiveLocalPreset.LocalId;
                 NextDialog(shell,p=>
                 {
                     NextDialog(shell,edit=>
@@ -114,7 +128,9 @@ namespace RawDesk
                 var saved=Store.LoadWorkspace();
                 Require(saved.FindPreset("Мои","Личный").Red==3 && saved.FindPreset("","Утро").Red==1 &&
                     saved.FindPreset("Мои/Плёнка/Цвет","Утро")==null,"move changed wrong preset");
-                Require(shell.Active.Name=="Личный" && shell.Active.Folder=="Мои","stale loaded copy");
+                Require(shell.Active.Name=="Личный" && shell.Active.Folder=="Мои" && shell.Active.Red==-5 &&
+                    shell.ActiveLocalPreset.LocalId==id && shell.LocalPresetModified &&
+                    saved.PresetById(id).Name=="Личный","moving a recipe lost its modified frame or link");
                 Console.WriteLine("Preset folders OK: nested search, notes, save, move, collision and reload.");
             }
             finally

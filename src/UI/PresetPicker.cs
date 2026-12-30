@@ -44,6 +44,7 @@ namespace RawDesk
                 folders[""]=root;
                 root.IsExpanded=true;
             }
+            var linked=ActiveLocalPreset;
             foreach(var recipe in matches)
             {
                 if(folders.ContainsKey(recipe.Folder)) continue;
@@ -64,6 +65,12 @@ namespace RawDesk
             foreach(var recipe in matches)
             {
                 var item=LibraryNode(recipe.Name,recipe);
+                if(recipe==linked)
+                {
+                    item.Header="✓  "+PresetCaption(recipe);
+                    item.Foreground=Gold;
+                    item.FontWeight=FontWeights.SemiBold;
+                }
                 folders[recipe.Folder].Items.Add(item);
                 if(first==null) first=item;
                 if(recipe==selected) current=item;
@@ -87,7 +94,7 @@ namespace RawDesk
         void BrowsePresets()
         {
             var p=new DockPanel{Margin=new Thickness(18)};
-            var w=Dialog(L.T("Мои рецепты"),p,536);
+            var w=Dialog(L.T("Локальные рецепты"),p,536);
             w.SizeToContent=SizeToContent.Manual;
             w.Height=Math.Min(638,SystemParameters.WorkArea.Height*.94);
             var search=new TextBox{Name="PresetSearch",Height=32};
@@ -96,8 +103,9 @@ namespace RawDesk
             tree.Name="PresetTree";
             var buttons=new DockPanel();
             var cancel=Btn(L.T("Отмена"),()=>w.Close()); cancel.IsCancel=true; Dock(buttons,cancel,System.Windows.Controls.Dock.Right);
-            bool apply=false,write=false;
-            var choose=Btn(L.T("Выбрать"),delegate { w.DialogResult=true; },L.T("Выбрать рецепт без применения к кадру или банку"));
+            bool apply=false,write=false,filtering=false;
+            var choose=Btn(L.T("Выбрать"),delegate { w.DialogResult=true; },L.T("Выбрать рецепт без применения к кадру"));
+            if(EditingFrame) choose.Visibility=Visibility.Collapsed;
             choose.Margin=new Thickness(8,0,8,0); Dock(buttons,choose,System.Windows.Controls.Dock.Right);
             var send=Btn(L.T("Записать в камеру…"),delegate { write=true; w.DialogResult=true; },
                 L.T("Записать выбранный рецепт прямо в один из банков C1–C7"));
@@ -130,30 +138,42 @@ namespace RawDesk
                 notes.ToolTip=notes.Text;
                 notes.Visibility=string.IsNullOrWhiteSpace(notes.Text) ? Visibility.Collapsed : Visibility.Visible;
                 choose.IsEnabled=loadNow.IsEnabled=send.IsEnabled=target!=null;
+                if(!filtering && target!=null && EditingFrame)
+                {
+                    apply=true;
+                    w.DialogResult=true;
+                }
             };
-            tree.MouseDoubleClick+=delegate(object sender,MouseButtonEventArgs e)
+            // Clicking the already highlighted search result does not raise SelectedItemChanged.
+            tree.PreviewMouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e)
             {
-                if(e.ChangedButton!=MouseButton.Left || target==null || !((TreeViewItem)tree.SelectedItem).IsMouseOver) return;
+                var item=tree.SelectedItem as TreeViewItem;
+                if(target==null || item==null || !item.IsMouseOver || (!EditingFrame && e.ClickCount!=2)) return;
                 e.Handled=true; apply=true; w.DialogResult=true;
             };
             Action filter=delegate
             {
-                var item=FillPresetTree(tree,selectedPreset,search.Text.Trim(),false);
-                if(item==null)
+                filtering=true;
+                try
                 {
-                    target=null;
-                    choose.IsEnabled=loadNow.IsEnabled=send.IsEnabled=false;
-                    path.Text=L.T("Ничего не найдено"); path.ToolTip=null; return;
+                    var item=FillPresetTree(tree,ActiveLocalPreset??selectedPreset,search.Text.Trim(),false);
+                    if(item==null)
+                    {
+                        target=null;
+                        choose.IsEnabled=loadNow.IsEnabled=send.IsEnabled=false;
+                        path.Text=L.T("Ничего не найдено"); path.ToolTip=null; return;
+                    }
+                    item.IsSelected=true;
+                    item.BringIntoView();
                 }
-                item.IsSelected=true;
-                item.BringIntoView();
+                finally { filtering=false; }
             };
             search.TextChanged+=delegate {filter();};
             w.ContentRendered+=delegate {filter();search.Focus();};
             if(w.ShowDialog()!=true || target==null) return;
             RefreshSaved(target);
-            if(write) SaveToBody(WriteSource.Library);
-            else if(apply) LoadNamed();
+            if(write) SaveToBody(WriteSource.Library,target);
+            else if(apply) ApplyRecipe(target);
         }
 
         Recipe EditPresetPath(Recipe source,bool move)
@@ -161,7 +181,7 @@ namespace RawDesk
             var p=new StackPanel{Margin=new Thickness(22)};
             var w=Dialog(move ? L.T("Переименовать или переместить") : L.T("Сохранить рецепт"),p,478);
             p.Children.Add(Text(L.T("Название рецепта"),15));
-            var name=new TextBox { Text=!move && source.Name==Recipe.DefaultName ? "" : source.Name,
+            var name=new TextBox { Text=source.Name,
                 MaxLength=90, Margin=new Thickness(0,8,0,10), Height=32 };
             p.Children.Add(name);
             var folder=new TextBox { Text=source.Folder, Height=32, MaxLength=512 };
@@ -220,13 +240,10 @@ namespace RawDesk
             if(source==null) return;
             var copy=EditPresetPath(source,true);
             if(copy==null) return;
-            // Follow an unchanged, loaded copy without altering unrelated working edits.
-            string before=Store.Encode(source);
-            foreach(var bank in State.Banks.Where((b,i)=>State.BankEdited[i]).Concat(new[]{frameOriginal==null ? frameRecipe : null}))
+            if(source==ActiveLocalPreset)
             {
-                if(bank==null || Store.Encode(bank)!=before) continue;
-                bank.Folder=copy.Folder; bank.Name=copy.Name;
-                if(bank==Active) RememberFrameSettings();
+                frameRecipe.Folder=copy.Folder; frameRecipe.Name=copy.Name;
+                RememberFrameSettings();
             }
             source.Folder=copy.Folder; source.Name=copy.Name;
             RefreshSaved(source); Titles(); Dirty(presets:true);

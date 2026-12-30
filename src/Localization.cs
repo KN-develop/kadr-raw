@@ -70,7 +70,7 @@ namespace RawDesk
         void ChangeLanguage(string language)
         {
             double scroll=Q<ScrollViewer>("OptionsScroll").VerticalOffset;
-            int grid=gridMode.SelectedIndex, camera=cameraList.SelectedIndex;
+            int grid=gridMode.SelectedIndex;
             var selected=SelectedFrames();
             var crop=draft;
             bool line=straighten;
@@ -86,7 +86,6 @@ namespace RawDesk
             draft=null;
             tags.Clear(); metadata.Clear(); placeLabelButtons=null;
             InitializeControls();
-            if(State.Camera!=null) cameraList.SelectedIndex=camera;
             SetUsbModel(usbModel);
             if(!string.IsNullOrEmpty(State.Folder))
             {

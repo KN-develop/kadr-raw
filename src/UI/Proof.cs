@@ -25,18 +25,12 @@ namespace RawDesk
             Click("ResetProof",delegate
             {
                 ClearProof();
-                if(UsingBank)
-                {
-                    frameRecipe=Active.Copy();
-                    frameEdited=true;
-                    Sync(); UpdateBars();
-                }
                 RefreshImage();
                 if(zoom>0 && detail==null && local!=null) Detail();
             });
             var auto=Q<CheckBox>("AutoProof");
             auto.IsChecked=State.AutoProof;
-            auto.Checked+=delegate { State.AutoProof=true; Dirty(); QueueProof(); };
+            auto.Checked+=delegate { State.AutoProof=true; Dirty(); if(frameEdited) QueueRestoredProof(); };
             auto.Unchecked+=delegate
             {
                 State.AutoProof=false; Dirty();

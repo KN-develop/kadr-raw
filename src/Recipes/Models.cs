@@ -31,6 +31,9 @@ namespace RawDesk
         }; } }
 
         internal const string DefaultName = "Как снято";
+        // Only a library entry owns an ID. Recipes used by USB and .kadr keep their existing format.
+        [ScriptIgnore]
+        internal string LocalId;
         public string Name = DefaultName, Folder = "";
         internal string DisplayName { get { return Name==DefaultName ? L.T(DefaultName) : Name; } }
         public string Notes, SourceUrl;
@@ -70,35 +73,94 @@ namespace RawDesk
         public Recipe Copy()
         {
             var c = (Recipe)MemberwiseClone();
+            c.LocalId = null;
             c.Shifts = Shifts.Select(s => new Shift { Mode = s.Mode, R = s.R, B = s.B }).ToArray();
             return c;
+        }
+        // A source describes the rendering settings, not the photo's EV or library metadata.
+        internal bool SameAdjustments(Recipe other)
+        {
+            if(other==null || Film!=other.Film || WB!=other.WB || Kelvin!=other.Kelvin ||
+                DynamicRange!=other.DynamicRange || WideDR!=other.WideDR ||
+                Highlights!=other.Highlights || Shadows!=other.Shadows || Color!=other.Color ||
+                Sharpness!=other.Sharpness || Noise!=other.Noise || Clarity!=other.Clarity ||
+                Grain!=other.Grain || GrainSize!=other.GrainSize || Chrome!=other.Chrome ||
+                ChromeBlue!=other.ChromeBlue || MonoWC!=other.MonoWC || MonoMG!=other.MonoMG ||
+                LensModulation!=other.LensModulation) return false;
+            foreach(var pair in Shifts)
+            {
+                var match=other.Pair(pair.Mode);
+                if(pair.R!=match.R || pair.B!=match.B) return false;
+            }
+            return true;
         }
         // The editor shows the file's actual settings. Only an explicit edit
         // should override the native profile supplied by each RAF on the camera.
         public Recipe ChangesFrom(Recipe original)
         {
             var c=Copy();
-            if(original==null) return c;
-            if(c.Film==original.Film) c.Film=Shot;
-            if(c.WB==original.WB && c.Red==original.Red && c.Blue==original.Blue &&
-                (c.WB!=0x8007 || c.Kelvin==original.Kelvin)) c.WB=Shot;
-            if(c.Exposure==original.Exposure) c.Exposure=Shot;
-            if(c.DynamicRange==original.DynamicRange) c.DynamicRange=Shot;
-            if(c.Highlights==original.Highlights) c.Highlights=Shot;
-            if(c.Shadows==original.Shadows) c.Shadows=Shot;
-            if(c.Sharpness==original.Sharpness) c.Sharpness=Shot;
-            if(c.Color==original.Color) c.Color=Shot;
-            if(c.Noise==original.Noise) c.Noise=Shot;
-            if(c.Clarity==original.Clarity) c.Clarity=Shot;
-            if(c.Grain==original.Grain) c.Grain=Shot;
-            if(c.GrainSize==original.GrainSize) c.GrainSize=Shot;
-            if(c.Chrome==original.Chrome) c.Chrome=Shot;
-            if(c.ChromeBlue==original.ChromeBlue) c.ChromeBlue=Shot;
-            if(c.MonoWC==original.MonoWC) c.MonoWC=Shot;
-            if(c.MonoMG==original.MonoMG) c.MonoMG=Shot;
-            if(c.LensModulation==original.LensModulation) c.LensModulation=Shot;
-            if(c.WideDR==original.WideDR) c.WideDR=Shot;
+            if(original!=null) CopyChanges(original,c,true);
             return c;
+        }
+        internal Recipe CorrectionsOn(Recipe original,Recipe destination)
+        {
+            if(original==null) return Copy(); // A bank or preset already defines a complete recipe.
+            var result=destination.Copy();
+            CopyChanges(original,result,false);
+            return result;
+        }
+        internal bool HasCorrections(Recipe original)
+        {
+            return original==null || CopyChanges(original,Copy(),false);
+        }
+        bool CopyChanges(Recipe original,Recipe target,bool forCamera)
+        {
+            // Unchanged fields inherit from the receiving RAF. The camera uses
+            // the Shot sentinel while the editor displays actual destination values.
+            bool changed=false;
+            Func<int,int,int,int> field=(value,before,inherited)=>
+            {
+                if(value==Shot || value==before) return forCamera?Shot:inherited;
+                changed=true;
+                return value;
+            };
+            target.Film=field(Film,original.Film,target.Film);
+            target.Exposure=field(Exposure,original.Exposure,target.Exposure);
+            target.DynamicRange=field(DynamicRange,original.DynamicRange,target.DynamicRange);
+            target.Highlights=field(Highlights,original.Highlights,target.Highlights);
+            target.Shadows=field(Shadows,original.Shadows,target.Shadows);
+            target.Sharpness=field(Sharpness,original.Sharpness,target.Sharpness);
+            target.Color=field(Color,original.Color,target.Color);
+            target.Noise=field(Noise,original.Noise,target.Noise);
+            target.Clarity=field(Clarity,original.Clarity,target.Clarity);
+            target.Grain=field(Grain,original.Grain,target.Grain);
+            target.GrainSize=field(GrainSize,original.GrainSize,target.GrainSize);
+            target.Chrome=field(Chrome,original.Chrome,target.Chrome);
+            target.ChromeBlue=field(ChromeBlue,original.ChromeBlue,target.ChromeBlue);
+            target.MonoWC=field(MonoWC,original.MonoWC,target.MonoWC);
+            target.MonoMG=field(MonoMG,original.MonoMG,target.MonoMG);
+            target.LensModulation=field(LensModulation,original.LensModulation,target.LensModulation);
+            target.WideDR=field(WideDR,original.WideDR,target.WideDR);
+
+            bool active=WB!=Shot && (WB!=original.WB || Red!=original.Red || Blue!=original.Blue ||
+                (WB==0x8007 && Kelvin!=original.Kelvin));
+            if(forCamera)
+            {
+                // ChangesFrom keeps the source's Kelvin and shift table and masks only the mode.
+                if(!active) target.WB=Shot;
+                return changed || active;
+            }
+            if(active) target.WB=WB;
+            target.Kelvin=active && WB==0x8007?Kelvin:field(Kelvin,original.Kelvin,target.Kelvin);
+            foreach(var pair in Shifts)
+            {
+                var previous=original.Pair(pair.Mode);
+                if(!(active && pair.Mode==WB) && pair.R==previous.R && pair.B==previous.B) continue;
+                var to=target.Pair(pair.Mode);
+                to.R=pair.R; to.B=pair.B;
+                changed=true;
+            }
+            return changed || active;
         }
         public void TakeWhiteBalance(Recipe other)
         {
@@ -154,6 +216,17 @@ namespace RawDesk
         {
             return Presets.FirstOrDefault(p=>string.Equals(p.Folder,folder,StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(p.Name,name,StringComparison.OrdinalIgnoreCase));
+        }
+        internal string PresetId(Recipe recipe)
+        {
+            if(recipe==null || !Presets.Contains(recipe)) return null;
+            if(recipe.LocalId==null) recipe.LocalId=Guid.NewGuid().ToString("N");
+            return recipe.LocalId;
+        }
+        internal Recipe PresetById(string id)
+        {
+            if(string.IsNullOrEmpty(id)) return null;
+            return Presets.FirstOrDefault(p=>string.Equals(p.LocalId,id,StringComparison.OrdinalIgnoreCase));
         }
         public string Add(Recipe source)
         {

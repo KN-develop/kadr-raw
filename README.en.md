@@ -1,4 +1,4 @@
-# Kadr RAW 0.9.4 · Windows x64
+# Kadr RAW 0.9.5 · Windows x64
 
 **Made by photographers, for photographers.**
 
@@ -29,7 +29,7 @@ Other FUJIFILM cameras may work, but compatibility is not guaranteed.
 
 Both versions use .NET Framework 4.8 or later and the built-in Windows Portable Devices driver. You can run the app and work with photos offline without administrator privileges.
 
-On a fresh installation, **My recipes** is empty. To add a recipe, save your current settings or click **Import** and choose a file. The app never installs recipe collections or searches for X RAW Studio profiles automatically.
+On a fresh installation, **Local recipes** is empty. To add a recipe, save your current settings or click **Import** and choose a file. The app never installs recipe collections or searches for X RAW Studio profiles automatically.
 
 ## Updating Kadr RAW
 
@@ -103,15 +103,29 @@ After moving a file, the app tells you where it went. In the Windows Recycle Bin
 | Enter / Esc in Crop | Apply the crop / cancel changes |
 | F1 | Help and update checks |
 
-## Settings for the current photo
+## Active adjustments
 
-In **Develop**, the app automatically saves the latest settings for each RAF file, including manual edits, a loaded recipe, or settings from a selected PC bank (C1–C7). They return as soon as you reopen the photo, even after restarting the app. Click **Save as…** if you want to add the recipe to your library.
+In **Develop**, each RAF file has its own settings. The first time you open a photo, Kadr RAW shows its embedded preview and reads the shooting settings from its metadata. Missing or unrecognized values default to **As shot**. Exposure compensation for development starts at 0 EV because the RAW file already reflects the exposure used when shooting.
 
-Switching photos clears the bank selection. Each RAF file keeps its own copy of the settings. Changing the bank or recipe on another photo leaves the first photo’s edits intact.
+**Active adjustments** shows the source of the photo’s settings. Each RAF can link to one source at a time, either a camera bank or a local recipe. You can also adjust the photo manually without linking it to either.
 
-To send settings from the open RAF directly to your camera, click **Write photo settings to camera…** above **My recipes**. Check the filename, choose a bank (C1–C7), and click **Write to C… and verify**. You can keep the bank’s name or edit it before writing. The app sends supported settings from the file along with your edits. Your recipe library and PC banks stay unchanged. When editing a PC bank, use **Write PC bank…** instead.
+Choose a bank (C1–C7) under **Camera banks** or click a recipe in the **Local recipes** list. The new settings take effect immediately for this photo. **Exposure compensation stays with the photo**. For example, if you set +2/3 EV and switch recipes, the photo keeps +2/3 EV.
 
-Click **Restore settings from file** to clear the saved edits for the current RAF file. For photos without edits, the app reads the settings from the file’s metadata. Missing or unrecognized settings default to **As shot**. Exposure compensation for development starts at 0 EV because the RAW file already reflects the exposure used when shooting.
+Kadr RAW saves edits on your PC and restores them when you return to the photo, even after restarting the app. Opening the recipe picker, filtering the list, reading camera banks over USB, and restoring saved edits never reapply a recipe automatically.
+
+- **Camera bank.** Changing any setting except EV removes the bank link and highlight. Both return when the settings match the bank again.
+- **Local recipe.** When the photo’s settings differ from the recipe, its name is highlighted and marked **modified**. The link stays in place. Changing only EV does not trigger this label.
+
+Click **Restore settings from file** to clear all adjustments for this RAF, including EV and its link to a source. The app restores the original settings and embedded preview. The crop is saved separately. To see the embedded preview while keeping your edits, click **Reset preview** above the photo.
+
+To send settings from the open RAF directly to your camera, click **Write photo settings to camera…**. Check the filename, choose a bank (C1–C7), and click **Write to C… and verify**. The app sends supported settings from the file along with your edits. You can skip saving a recipe to the library.
+
+### Copying adjustments between photos
+
+1. In **Cull** or **Develop**, right-click an edited RAF thumbnail and choose **Copy adjustments**. The app copies settings from the photo you right-clicked, even if several photos are selected. Copying is unavailable for unedited RAFs.
+2. Right-click another RAF thumbnail and choose **Paste adjustments**. If the photo is selected, the app applies the settings to all selected RAFs. If it is outside the selection, only that photo receives the settings. Kadr RAW skips the source photo, JPEGs, and other file formats.
+
+Pasting transfers the source photo’s **exposure compensation** and any link to a camera bank or local recipe. If you applied a recipe or bank, Kadr RAW copies the full settings with any subsequent edits. For manual adjustments, the app copies only the settings you changed and takes the rest from each destination RAF. The copied settings stay in Kadr RAW until you close the app. Labels, crops, and original files stay intact.
 
 ## Crop
 
@@ -127,43 +141,56 @@ When you apply a crop, the app saves the settings in `data\crops\<key>.kadr.xmp`
 
 If there is no crop in `data\crops`, the app can read a sidecar from an earlier version, such as `DSCF0001.RAF.kadr.xmp` alongside the photo. **Reset → Apply** overrides that crop as well. The original sidecar and any Adobe sidecar such as `DSCF0001.xmp` stay untouched.
 
-## My recipes
+## Local recipes
 
-In **Develop**, open **My recipes**. You can work with the current photo's settings or one of the PC banks, C1–C7.
+In **Develop**, open a RAF file and go to **Local recipes**. To search, enter words from a recipe’s path or name. Clicking a recipe in the list immediately applies it to the photo. To keep the current version, click **Save as…** before choosing a different recipe.
 
-1. To create a recipe, adjust the development settings and click **Save as…** or press **Ctrl+S**. Enter a name and, optionally, a folder. For example, `Portraits / Studio` creates a nested folder. Leave the folder field blank to save the recipe at the top level.
-2. To add previously saved recipes, click **Import** and select one or more `.kadr` or `.fp1` files. If a recipe with the same name already exists in the same folder, the new copy gets a number. The original files and your current settings stay unchanged.
-3. To search, click the recipe name next to **Load**. Enter words from the path or name. Below the tree, you can check the film simulation, white balance, and shift. Click **Load**, press Enter, or double-click to apply the recipe to the photo or PC bank. To send a recipe directly to the camera, highlight it and click **Write to camera…**. Click **Select** to keep it selected in the panel for later use with **Write to camera…** or the **•••** menu.
-4. To share a saved recipe, choose **••• → Export selected recipe to .kadr**. To save the current photo or bank settings, choose **Export settings to .kadr**. The default destination is `data\exports`. You can choose a different folder. The file includes the path within the library and all 14 white balance (WB) shift pairs.
+### Saving and updating recipes
 
-Recipes in different folders can share a name. Choose **••• → Rename or move…** to change the name or folder. Empty folders disappear automatically. Removing a recipe from the library leaves PC banks and previously exported files intact.
+1. Click **Save as…** or press **Ctrl+S**. If the photo is linked to a local recipe, the app fills in its name and folder path. For a linked camera bank, it fills in only the bank name.
+2. Choose a name and folder. For example, `Portraits / Studio` creates a nested folder. Leave the folder field blank to save at the top level. Change the name or folder to save a separate version. To update an existing recipe, keep its name and folder and confirm the replacement.
+3. Saving links the current RAF to the new or updated local recipe. A new recipe does not store the photo’s exposure compensation. Updating a recipe preserves the recipe’s own EV value.
+
+Updating a recipe on one photo leaves the adjustments on other photos intact. When you return to another linked RAF, the app restores its own settings. If any setting except EV differs from the updated recipe, its name is marked **modified**.
+
+Choosing **••• → Rename or move…** keeps linked photos connected to the recipe. Recipes in different folders can share a name. Empty folders disappear automatically. Deleting a recipe removes the link while preserving photo settings and previously exported files.
+
+### Import, export, and PC copies
+
+- Click **Import** and select one or more `.kadr` or `.fp1` files. If a recipe with the same name already exists in the same folder, the new copy gets a number. The original files and your current settings stay unchanged.
+- To share a saved recipe, choose **••• → Export selected recipe to .kadr**. To save the current photo’s settings, choose **Export settings to .kadr**. The default destination is `data\exports`. You can choose a different folder. The file includes the path within the library and all 14 white balance (WB) shift pairs.
+- **Local recipes → ••• → PC copies…** opens copies of C1–C7 from a previous version or a WB sync. This option appears when at least one copy exists. You can apply a copy to the photo or export it to `.kadr`. Editing the photo or running a quick USB check leaves these copies intact. Click **Save as…** to add your version to the library.
 
 ### Upgrading an existing library
 
-If your recipes are still inside `data\workspace.json`, the first time the app opens that file it creates a backup named `workspace.v1.json` and moves the recipe library to `presets.json`. If it finds a complete, unmodified collection bundled with an earlier release, it asks once whether to keep that collection. Click **No** to keep only your own recipes. All other entries and PC banks are preserved either way. If the old collection is incomplete or has been edited, the app keeps the entire library to preserve your changes.
+If your recipes are still inside `data\workspace.json`, the first time the app opens that file it creates a backup named `workspace.v1.json` and moves the recipe library to `presets.json`. If it finds a complete, unmodified collection bundled with an earlier release, it asks once whether to keep that collection. Click **No** to keep only your own recipes. All other entries and local copies of C1–C7 are preserved either way. If the old collection is incomplete or has been edited, the app keeps the entire library to preserve your changes.
 
 ## One recipe, a separate shift for each WB mode
 
-**C1–C7** under **PC banks** are working copies on your computer. The app automatically saves edits only on the PC. Each bank holds its own settings and all 14 red/blue (R/B) shift pairs, with values from −9 to +9. **As shot** uses the value from the RAF file and keeps the stored pairs intact. Custom 1–3 select the corresponding modes on the camera. Recipe files do not transfer custom WB reference measurements between camera bodies.
+The app stores 14 red/blue (R/B) shift pairs for each RAF and each recipe, with values from −9 to +9. **As shot** uses the value from the RAF file and keeps the stored pairs intact. Custom 1–3 select the corresponding modes on the camera. Recipe files do not transfer custom WB reference measurements between camera bodies.
 
-To check that the app remembers the shifts, select C1 and set Auto to R +4, B −5. Then set Daylight to R −2, B +6. Switch back to Auto and you'll see +4 and −5 again. Click **All WB modes** to see a table of all pairs. In color temperature mode, the app also saves the Kelvin value separately.
+Open a RAF file and set Auto to R +4, B −5. Then set Daylight to R −2, B +6. Switch back to Auto and you'll see +4 and −5 again. Click **All WB modes** to see a table of all pairs. In color temperature mode, the app also saves the Kelvin value separately.
 
-- **Save as…** creates an independent copy of the settings. If you save under the same name in the same folder again, the app asks before replacing the recipe. The seven PC banks place no limit on how many recipes you can save.
-- **Load** applies a recipe to the current photo or the PC bank you explicitly selected. Editing a PC bank leaves the saved recipe unchanged.
+- Clicking a local recipe applies all of its R/B pairs to the photo. Further edits to the photo leave the saved recipe unchanged.
 - **••• → Use only WB from the selected recipe** copies the active mode, its shift, and the temperature for Kelvin mode. You can combine different versions of a recipe this way and then save the result.
-- **••• → Read current WB from camera via USB** reads the R/B pair and mode from the bank currently accessible over USB. In Kelvin mode, it also reads the temperature. The app shows the source bank number and values before copying them. The other 13 pairs in the local recipe stay intact. The app sends no commands to switch or write camera banks.
+- **••• → Read current WB from camera via USB** reads the R/B pair and mode from the bank currently accessible over USB. In Kelvin mode, it also reads the temperature. The app shows the source bank number and values before copying them. The current photo’s other 13 pairs stay intact. The app sends no commands to switch or write camera banks.
 
 FP1 stores one active shift pair. On import, the remaining pairs start at zero. DR Auto uses the value from the photo. The app disables D Range Priority and uses manual highlight and shadow settings, so a profile that had D Range Priority enabled may look different. Import supports the development settings available in the editor. Rotation and output format settings from FP1 are ignored.
 
 ## Camera banks and local copies
 
-The first time you open **Develop**, the app tries to read the C1–C7 names and settings from the connected camera. Click **Check USB** or **↻** to read them again. This quick read retrieves only the active R/B pair for each bank without switching WB modes. The **Camera banks** section shows the names from the camera. When the camera is disconnected, the last copy remains available. The app automatically updates PC banks that have no local edits with the corresponding camera settings.
+The first time you open **Develop**, the app tries to read the C1–C7 names and settings from the connected camera. Click **Check USB** or **↻** to read them again. When the camera is disconnected, **Camera banks** shows the last settings read from it. Reading the banks over USB leaves the photo unchanged.
 
-1. Select a named bank and click **Apply on PC**. The app copies its settings to the PC bank with the same number. It uses the camera's active R/B pair and keeps local shifts for the other modes. Use the C1–C7 buttons to switch quickly between working copies.
-2. Click **Save as…** or press Ctrl+S to create a named recipe on your computer. Saving on the PC and developing photos leave the camera's shooting banks unchanged.
-3. In **My recipes**, highlight a recipe and click **Write to camera…** in the picker or below the selected recipe in the panel. Kadr RAW reads the camera banks over USB if needed. Check the recipe in the heading, select a camera bank (C1–C7), and check its name. The current photo settings and PC banks stay unchanged. If the camera cannot use the recipe name, the app suggests the destination bank’s name. You can enter up to 25 printable ASCII characters. To write a PC bank instead, select it and click **Write PC bank…** under **Camera banks**.
-4. By default, the camera receives the active WB mode and one R/B pair, plus the temperature in Kelvin mode. The other shifts on the camera stay intact. To transfer all shifts along with the bank name and other settings, select **All 14 WB pairs and temperature** and click **Read and compare**. This option uses the experimental feature described below.
-5. Click **Write to C… and verify** to confirm. Before writing, the app backs up the available settings in `data\backups`. With the default option, the backup includes only the active WB pair. If the camera bank has changed since the last read, the app cancels the write. After writing, it reads the settings back, checks them, and tries to restore changed fields if an error occurs.
+Open a RAF file and choose a bank (C1–C7) under **Camera banks**. Its settings apply immediately, preserving the photo’s exposure compensation. A quick read retrieves only the active R/B pair for each bank. The app leaves out shifts from the photo’s previous settings and from local copies.
+
+For all 14 pairs, select the bank in **Sync white balance…**, click **Read and compare**, and confirm the **Camera → PC** transfer. Then open **Local recipes → ••• → PC copies…** and apply the corresponding copy to the photo.
+
+### Writing to the camera
+
+1. To send the current RAF’s settings, click **Write photo settings to camera…**. To send a saved recipe, select it under **Local recipes** and click **Write to camera…**.
+2. Kadr RAW reads the camera banks over USB if needed. Check the filename or recipe name in the heading and select a destination bank (C1–C7). For a photo, the app suggests keeping the bank’s name. For a recipe, it suggests the recipe name if the camera supports it. You can enter up to 25 printable ASCII characters.
+3. By default, the camera receives the active WB mode and one R/B pair, plus the temperature in Kelvin mode. The other shifts on the camera stay intact. To transfer all shifts along with the bank name and other settings, select **All 14 WB pairs and temperature** and click **Read and compare**. This option uses the experimental feature described below.
+4. Click **Write to C… and verify** to confirm. Before writing, the app backs up the available settings in `data\backups`. With the default option, the backup includes only the active WB pair. If the camera bank has changed since the last read, the app cancels the write. After writing, it reads the settings back, checks them, and tries to restore changed fields if an error occurs.
 
 The app skips “As shot” values, RAW development exposure compensation, JPEG format, and lens correction when writing to a shooting bank. Setting the dynamic range (DR) or tones manually disables D Range Priority.
 
@@ -173,15 +200,19 @@ The app skips “As shot” values, RAW development exposure compensation, JPEG 
 
 Even a comparison temporarily switches WB modes and then restores the original mode. Keep the camera on and the USB cable connected until the operation finishes. If the connection drops, check the settings on the camera.
 
-Sync transfers only white balance between banks with the same number. For example, C2 on the PC maps to C2 on the camera regardless of the bank names. Bank names, film simulations, and other settings stay intact.
+Sync transfers only white balance between a camera bank and the local copy with the same number. For example, C2 on the PC maps to C2 on the camera regardless of the bank names. You can transfer 14 pairs for one bank or all 98 pairs for C1–C7. Bank names, film simulations, the current photo’s settings, and saved recipes stay intact.
 
 1. After checking USB, click **Sync white balance…** in **Camera banks**. Select one bank or all of C1–C7.
 2. Click **Read and compare**. For each selected bank, compare the 14 R/B pairs, Kelvin temperature, and active mode on the PC and camera.
-3. Choose a direction and confirm. **Camera → PC** replaces all 14 local pairs, the temperature, and the active mode. **PC → camera…** transfers those settings to the camera.
+3. Choose one direction and confirm the transfer.
+   - **Camera → PC** creates a local copy of the bank if needed. For an existing copy, it updates only the 14 pairs, temperature, and active mode.
+   - **PC → camera…** transfers those values to the camera. The button is available when every selected bank has a local copy and there are differences to write.
 
-With either method of writing all pairs to the camera, **As shot** keeps the camera bank's original WB mode. The app still writes all 14 pairs and the Kelvin temperature. Check pairs set to zero, especially after a quick read or an FP1 import. To change only a few pairs, first copy all the shifts for that bank from the camera to the PC, then make your edits.
+With either method of writing all pairs to the camera, **As shot** keeps the camera bank's original WB mode. The app still writes all 14 pairs and the Kelvin temperature. Check pairs set to zero, especially after a quick read or an FP1 import.
 
-Before transferring the settings, the app saves a `.kadr` file in `data\backups` for each destination bank. A filename containing `PC` identifies the previous working copy. A filename containing `USB` identifies the original camera settings with all 14 pairs. Bank backups cannot replace a full camera backup.
+To edit a few pairs, copy all the shifts for that bank from the camera to the PC, apply the local copy to a photo, and make your edits. Choose **Write photo settings to camera… → All 14 WB pairs and temperature**. This also sends the photo’s other settings to the camera, so review them before confirming.
+
+Before transferring the settings, the app saves a `.kadr` file in `data\backups` for each destination bank. A filename containing `PC` identifies the previous local copy. A filename containing `USB` identifies the original camera settings with all 14 pairs. Bank backups cannot replace a full camera backup.
 
 Before writing each bank, the app checks it against the values in the comparison window. After writing, it reads back and verifies all 14 pairs. A C1–C7 transfer includes a final check of all seven banks. If you stop the write or an error occurs, the app attempts to restore the banks it has written. Changes made on the camera since verification can prevent recovery. Check your backups if the app cannot confirm a full rollback.
 
@@ -189,10 +220,11 @@ Before writing each bank, the app checks it against the values in the comparison
 
 Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure compensation in 1/3 EV steps from −2 to +3 EV. Examples include −2/3, +1/3, and +1 2/3 EV. Previously saved values remain compatible.
 
-- Click **Preview** or press **Shift+Enter** to develop a preview of the current RAF file using the camera. Both manual and automatic previews use the same full-resolution Fine JPEG as export. The app applies the crop on screen and deletes the temporary JPEG after loading it. As you make further edits, the last result stays on screen with the message “Settings changed.” To preview a photo in a mixed selection, make a RAF file the current photo.
+- Click **Preview** or press **Shift+Enter** to develop a preview of the current RAF file using the camera. Both manual and automatic previews use the same full-resolution Fine JPEG as export. The app applies the crop on screen and deletes the temporary JPEG after loading it. To preview a photo in a mixed selection, make a RAF file the current photo.
+- Replacing the whole recipe clears the previous result and shows the embedded preview. In manual mode, click **Preview** to see the new result. When you adjust individual settings, the previous result stays on screen with the message “Settings changed” until the next preview is ready.
 - Hold **Space** to see the embedded RAF preview at the same zoom level and position. If a new automatic preview arrives while you hold Space, the app keeps it in memory. Release Space to see the latest available result.
 - The **Histogram** on the left shows the RGB distribution of the visible image and updates as you compare versions. In both **Cull** and **Develop**, hover over the photo to see a white dot on the histogram. It shows the brightness of the pixel under the pointer, with darker pixels on the left and brighter ones on the right. Below the histogram are the original photo's focal length, aperture, shutter speed, ISO, camera, lens, dimensions, and date. Click the arrow next to the heading to collapse or expand the panel. The app remembers its state.
-- **Auto preview** is off by default. Select the checkbox above the preview button to have the camera develop the current RAF file. The camera updates the preview when you change a setting, choose a PC bank, or apply a recipe. When you return to a RAF file with saved edits in **Develop**, the camera automatically generates a fresh preview. Switching to an unedited photo shows its embedded preview. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The previous result stays visible until the new one is ready. The app discards outdated results.
+- **Auto preview** is off by default. Select the checkbox above the preview button to have the camera update the preview when you edit a photo, apply a recipe or bank, or return to an edited RAF in **Develop**. Unedited photos show their embedded previews. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The app discards outdated results.
 - Click **Reset preview** above the photo to return to the embedded RAF preview while keeping your settings. Resetting the preview or switching photos prevents a pending result from appearing. Any USB transfer already in progress finishes normally. Clearing the checkbox stops automatic updates and leaves the last displayed result on screen.
 
 ## Developing photos over USB
@@ -201,7 +233,7 @@ Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure c
 2. Click **Check USB**. If a compatibility warning appears, choose **Continue** or **Cancel**. After cancelling, click **Check USB** to try again. The app checks the camera mode and tries to read the banks. Even if the check succeeds, the camera may reject a particular RAF file or combination of settings.
 3. Select a RAF file shot with the same camera model. If needed, click **Preview** or enable **Auto preview**. Generating a preview leaves the photo folder and the camera's shooting banks untouched.
 4. Click **Save JPEG alongside RAF** or press Enter to save a JPEG in the original folder. Your current photo, preview, and selection stay in place. Select the new JPEG in the filmstrip to view it. Click **Back to RAF** to resume editing the original. If a JPEG with that name already exists, the app adds `_1`, then `_2`, and so on. Click **…** next to the main button to choose another folder.
-5. Click **Develop selected RAFs** or press Enter to apply the selected bank or recipe to every selected RAF file. If you edited individual settings without selecting a bank, the app applies only those changes and takes the remaining settings from each RAF file. It skips JPEGs. Before starting, check the RAF count, settings, and destination folder. Your selection and current photo stay in place after batch development.
+5. Click **Develop selected RAFs** or press Enter to use the current photo’s settings for the whole selection. If you applied a recipe or bank, the app uses it together with any subsequent edits. If you adjusted individual settings on the original photo, the app applies only those changes and takes the remaining settings from each RAF file. Other photos keep their saved edits. The app skips JPEGs. Before starting, check the RAF count, settings, and destination folder. Your selection and current photo stay in place after batch development.
 6. **Filtered** processes every RAF file in the current filmstrip, including files outside the selection. With no filters active, this includes all RAF files in the open folder. Both single and batch development keep the filters in place. Click **All** if the filters hide the new JPEGs.
 7. To interrupt a batch, click **Stop after this photo**. Keep the camera on and the cable connected during transfers.
 
@@ -220,11 +252,11 @@ Press **F1** and look for **Data folder** to see the current path.
 
 Files and folders appear in `data` as you use the app.
 
-- `workspace.json` stores the interface language, PC banks, the last folder and photo, culling and preview settings, and panel sizes and states. It also tracks the size and position of the main window and whether it was maximized.
+- `workspace.json` stores the interface language, the last settings read from the camera banks, local copies of C1–C7, the last folder and photo, culling and preview settings, and panel sizes and states. It also tracks the size and position of the main window and whether it was maximized.
 - `presets.json` stores your recipe library and folder structure. The app creates this file when you save or import recipes or migrate an existing library. Browsing photos and changing panel settings leave it untouched.
 - `workspace.json.bak` and `presets.json.bak` hold the previous saved versions of the corresponding files.
 - `labels` stores color labels by folder path and filename. Original photo metadata stays unchanged. Labels do not automatically follow files when you move or rename them.
-- `edits` stores the latest development settings for each edited RAF file. The app restores them when the full path, file size, and modification date match.
+- `edits` stores the adjustments for each edited RAF file, including EV and any link to a source. The app restores them when the full path, file size, and modification date match.
 - `crops` holds crop settings for individual RAF files.
 - `backups` holds camera bank backups. The default folder for exporting recipes is `exports`.
 - `proof` holds temporary preview JPEGs. The app deletes its copy after reading it successfully. Finished JPEGs go alongside the RAF files or in the folder you choose.
@@ -237,7 +269,7 @@ Close Kadr RAW. In Windows Settings, find **Kadr RAW** in the list of installed 
 
 If you installed for your account only, you can select the data to remove. Both boxes are unchecked by default.
 
-- **Delete application settings** removes `data\workspace.json` and `workspace.json.bak`, including the C1–C7 working banks on your PC.
+- **Delete application settings** removes `data\workspace.json` and `workspace.json.bak`, including the last settings read from the camera banks and local copies of C1–C7.
 - **Delete saved recipes (presets)** removes `data\presets.json` and `presets.json.bak`. Selecting it warns you that deletion cannot be undone. Choose **No, keep recipes** or close the warning to uncheck the box. Even after **Yes, delete**, the files stay in place until you confirm the uninstall.
 
 Photos, labels, individual RAF edits, crops, exported recipes, camera bank backups, and older archives such as `workspace.v1.json` are always kept. You can remove the portable ZIP version manually and keep its `data` folder.
@@ -273,8 +305,8 @@ Tests cover an empty library, manual import, saving, search, migration from the 
 Before writing to all seven banks, test one bank whose settings you can change.
 
 1. Open **Sync white balance… → Read and compare**. Take screenshots of the original values in the test bank and its neighbors. Check that the active modes remain unchanged after the read.
-2. Copy all 14 pairs in the test bank to the PC. Set different shifts for Auto and Daylight in that bank. Set a temperature in Kelvin mode and switch back to Auto. Compare the values and use **PC → camera…** for that bank alone.
-3. Wait for verification to finish and check that `data\backups` contains the original bank settings. Turn the camera off and back on. Click **Check USB** and run **Read and compare** again. Verify all 14 pairs, the temperature, and the active mode. Check that neighboring banks remain unchanged. Stop if you find any differences from the expected values.
+2. Select **Camera → PC** for the test bank. Run the comparison again and check all 14 pairs, the temperature, and the active mode. If the values match, there is no need to write them back.
+3. If you are testing a write with different values, select **PC → camera…** for the test bank alone. Check its number before confirming. Wait for verification to finish and check that `data\backups` contains the original bank settings. Turn the camera off and back on. Click **Check USB** and run **Read and compare** again. Verify all 14 pairs, the temperature, and the active mode. Check that neighboring banks remain unchanged. Stop if you find any differences from the expected values.
 
 ## Technical references
 

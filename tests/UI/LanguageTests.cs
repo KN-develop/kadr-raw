@@ -77,33 +77,42 @@ namespace RawDesk
                 Click(s,"FilterRaf");
                 s.SelectCard(0,ModifierKeys.Control);
                 Click(s,"Convert");
-                s.Switch(2);
+                TestSuite.Wait(()=>s.Q<Image>("Picture").Source!=null,"Selected image");
+                var selection=s.SelectedFrames();
+                Check(selection.Length==2,"Initial selection");
+                var edited=selection.Single(f=>f.IsCurrent);
+                var original=File.ReadAllBytes(edited.FilePath);
+                s.AcceptCamera(Enumerable.Range(1,7).Select(n=>new Recipe {Name="Camera "+n,WB=2,Red=n}).ToArray());
+                string camera=Store.Encode(s.State.Camera);
+                s.ApplyCameraBank(2);
+                Check(s.Active.Red==3 && s.Active!=s.State.Camera[2],"Camera bank was not copied to the current photo");
                 var editor=s.Q<StackPanel>("EditPane");
                 var wb=editor.Children.OfType<ComboBox>().First();
                 Check((string)wb.Items[0]=="As shot" && (string)wb.Items[1]=="Auto","White balance choices");
                 wb.SelectedIndex=1; s.SetPair(4,-2);
                 string before=Store.Encode(s.Active);
-                var selection=s.SelectedFrames();
-                Check(selection.Length==2,"Initial selection");
                 Check((string)s.Q<Button>("Export").Content=="Develop selected RAFs (2)","Dynamic export caption");
-                TestSuite.Wait(()=>s.Q<Image>("Picture").Source!=null,"Selected image");
                 TestSuite.Capture(s,"develop-en");
                 SelectLanguage(s,0);
-                Check(L.Language=="ru" && s.SelectedFrames().SequenceEqual(selection) && Store.Encode(s.Active)==before,"Selection or bank changed");
+                Check(L.Language=="ru" && s.SelectedFrames().SequenceEqual(selection) && edited.IsCurrent &&
+                    Store.Encode(s.Active)==before && Store.Encode(s.State.Camera)==camera,"Selection, frame edits or camera changed");
                 Check(active.PairHint.StartsWith("Связанные") && s.Q<TextBlock>("FolderTitle").Text=="ПАПКИ","Incomplete language change");
                 Click(s,"CropButton");
                 s.Q<ComboBox>("CropAspect").SelectedIndex=2;
                 SelectLanguage(s,1);
                 Check(s.Q<Canvas>("CropSurface").IsVisible && s.Q<ComboBox>("CropAspect").SelectedIndex==2,"Uncommitted crop lost");
                 Check((string)s.Q<Button>("CropApply").Content=="Apply","Crop buttons");
+                Check(Store.Encode(s.Active)==before && edited.IsCurrent,"Language change while cropping lost the frame edits");
                 Click(s,"CropCancel");
                 s.Win.Close();
                 s=Open(Store.LoadWorkspace());
                 Check(s.State.Language=="en" && s.Q<TextBlock>("FolderTitle").Text=="FOLDERS","Restart language");
-                Check(s.State.Banks[2].Blue==-2 && s.State.Banks[2].Name==Recipe.DefaultName,"Bank data changed on restart");
+                var saved=new FrameEdits().Read(edited);
+                Check(saved!=null && Store.Encode(saved.Settings)==before && Store.Encode(s.State.Camera)==camera &&
+                    File.ReadAllBytes(edited.FilePath).SequenceEqual(original),"Saved frame edits, camera bank or RAF changed on restart");
                 TestSuite.CheckDialog(s,"Help","help-en");
                 SelectLanguage(s,0);
-                Console.WriteLine("Languages OK: live RU/EN switch, cancel, restart, filenames, labels, selection, bank, crop and help.");
+                Console.WriteLine("Languages OK: live RU/EN switch, cancel, restart, filenames, labels, selection, RAF edits, camera, crop and help.");
             }
             finally
             {

@@ -4,7 +4,6 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Windows.Input;
 using System.Windows.Shapes;
@@ -15,23 +14,30 @@ namespace RawDesk
 {
     internal sealed partial class Shell
     {
-        // Returning to a frame always edits a private copy, even if its last
-        // recipe came from a working bank.
+        // Camera banks and saved recipes are sources, never live editor state.
         readonly FrameEdits frameEdits=new FrameEdits();
         Recipe frameRecipe=new Recipe(), frameOriginal;
+        int bankOrigin;
+        string framePresetId;
         bool readingSettings, frameEdited;
-        bool UsingBank { get { return frameRecipe==null; } }
-        internal Recipe Active { get { return frameRecipe ?? State.Banks[State.Active]; } }
+        internal Recipe Active { get { return frameRecipe; } }
+        internal int ActiveCameraBank
+        {
+            get { return FrameEdits.LinkedBank(Active,bankOrigin,State.Camera); }
+        }
+        internal Recipe ActiveLocalPreset { get { return State.PresetById(framePresetId); } }
+        internal bool LocalPresetModified
+        {
+            get { var localPreset=ActiveLocalPreset; return localPreset!=null && !Active.SameAdjustments(localPreset); }
+        }
         internal Recipe DevelopmentSettings() { return Active.ChangesFrom(frameOriginal); }
-        string EditTarget { get { return UsingBank?"C"+(State.Active+1):L.T("настройки кадра"); } }
         StackPanel editor;
-        readonly List<Button> slots=new List<Button>();
         readonly List<Action> sync=new List<Action>();
         Recipe selectedPreset;
         Button browsePresets,writePreset,writeFrame;
         TextBlock presetName, presetFolder, emptyLibrary;
         DockPanel presetRow;
-        TextBlock bankTitle,bankHint,wbCount;
+        TextBlock frameTitle,wbCount;
         Button load,resetSettings;
         Canvas mesh;
         Border pin;
@@ -109,7 +115,6 @@ namespace RawDesk
         }
         void MakeEditor()
         {
-            slots.Clear();
             sync.Clear();
             editor=Q<StackPanel>("EditPane");
             BankPanel();
@@ -118,38 +123,33 @@ namespace RawDesk
                 if(!e.WidthChanged) return;
                 bool compact=e.NewSize.Width<308;
                 editor.Margin=compact?new Thickness(8,15,8,22):new Thickness(16,15,16,22);
-                applyCamera.FontSize=saveCamera.FontSize=compact?12:13;
+                syncBalance.FontSize=e.NewSize.Width<324?12:13;
+                syncBalance.Content=compact?L.T("Сверить ББ…"):L.T("Синхронизация ББ…");
             };
-            var title=Text(L.T("РАБОЧИЕ БАНКИ ПК"),11,Muted); title.FontWeight=FontWeights.Bold;
-            title.Margin=new Thickness(0,2,0,2); editor.Children.Add(title);
-            bankHint=Text(L.T("Автосохранение банков только на ПК"),12,Muted);
-            bankHint.ToolTip=L.T("Чтобы редактировать банк, выберите C1–C7. При смене кадра выбор сбрасывается.");
-            bankHint.Margin=new Thickness(0,0,0,7); editor.Children.Add(bankHint);
-            var tabs=new UniformGrid{Rows=1,Columns=7};
-            for(int i=0;i<7;i++)
-            {
-                int n=i;
-                var b=Btn("C"+(n+1),delegate { Switch(n); });
-                b.Margin=new Thickness(1,0,1,0); b.Padding=new Thickness(1,4,1,4);
-                slots.Add(b); tabs.Children.Add(b);
-            }
-            editor.Children.Add(tabs);
-            bankTitle=Text("",14); bankTitle.FontWeight=FontWeights.SemiBold; bankTitle.Margin=new Thickness(1,8,0,8);
-            editor.Children.Add(bankTitle);
+            Section(L.T("АКТИВНАЯ КОРРЕКЦИЯ"));
+            frameTitle=Text("",14);
+            frameTitle.Name="FrameRecipe";
+            frameTitle.TextWrapping=TextWrapping.Wrap;
+            frameTitle.FontWeight=FontWeights.SemiBold; frameTitle.Margin=new Thickness(1,0,0,8);
+            editor.Children.Add(frameTitle);
+            resetSettings=Btn(L.T("Вернуть настройки из файла"),ResetFrame);
+            resetSettings.Name="ResetFrame";
+            resetSettings.Margin=new Thickness(0,0,0,6);
+            editor.Children.Add(resetSettings);
             writeFrame=Btn(L.T("Записать настройки кадра в камеру…"),()=>SaveToBody(WriteSource.Frame),
                 L.T("Записать текущие настройки RAF в C1–C7 без сохранения рецепта"));
             writeFrame.Name="WriteFrame";
             writeFrame.Padding=new Thickness(4,5,4,5);
             writeFrame.Margin=new Thickness(0,0,0,9);
             editor.Children.Add(writeFrame);
-            var localTitle=Text(L.T("МОИ РЕЦЕПТЫ"),11,Muted);
+            var localTitle=Text(L.T("ЛОКАЛЬНЫЕ РЕЦЕПТЫ"),11,Muted);
             localTitle.FontWeight=FontWeights.Bold; localTitle.Margin=new Thickness(0,3,0,5);
             editor.Children.Add(localTitle);
             emptyLibrary=Text(L.T("Сохраните текущие настройки или импортируйте рецепт из .kadr или .fp1."),13);
             emptyLibrary.TextWrapping=TextWrapping.Wrap;
             editor.Children.Add(emptyLibrary);
             presetRow=new DockPanel();
-            load=Btn(L.T("Загрузить"),LoadNamed,L.T("Применить к кадру или выбранному рабочему банку"));
+            load=Btn(L.T("Загрузить"),LoadNamed,L.T("Применить к кадру"));
             load.Margin=new Thickness(6,0,0,0); Dock(presetRow,load,System.Windows.Controls.Dock.Right);
             browsePresets=Btn("",BrowsePresets);
             browsePresets.Name="BrowsePresets";
@@ -170,6 +170,7 @@ namespace RawDesk
             editor.Children.Add(writePreset);
             var actions=new DockPanel {Margin=new Thickness(0,7,0,0)};
             var more=Btn("•••",PresetMenu,L.T("Экспорт и управление рецептами"));
+            more.Name="PresetMenu";
             more.Margin=new Thickness(6,0,0,0);
             Dock(actions,more,System.Windows.Controls.Dock.Right);
             var imp=Btn(L.T("Импорт"),Import,L.T("Выбрать файлы Kadr RAW (.kadr) или X RAW Studio (.fp1)"));
@@ -233,22 +234,6 @@ namespace RawDesk
             Choice(L.T("Корр. объектива"),x=>x.LensModulation,(x,v)=>x.LensModulation=v,new[]{L.T("Выкл."),L.T("Вкл.")});
             Range(L.T("Монохром WC"),x=>x.MonoWC,(x,v)=>x.MonoWC=v,-18,18);
             Range(L.T("Монохром MG"),x=>x.MonoMG,(x,v)=>x.MonoMG=v,-18,18);
-            resetSettings=Btn("",delegate
-            {
-                if(!UsingBank)
-                {
-                    if(frameEdited && current!=null && current.IsRaf)
-                    {
-                        frameEdits.Reset(current);
-                        ScheduleSave();
-                    }
-                    ReadFileSettings(); Sync(); SettingsChanged();
-                    return;
-                }
-                if(Confirm(L.F("Сбросить настройки и все сдвиги ББ в C{0}? Рецепты сохранятся.",State.Active+1)))
-                    Replace(new Recipe());
-            });
-            resetSettings.Margin=new Thickness(0,14,0,0); editor.Children.Add(resetSettings);
             RefreshSaved(selectedPreset); Sync();
         }
         static StackPanel Axis(string key,TextBlock output,Action<int> change)
@@ -271,12 +256,28 @@ namespace RawDesk
         {
             readingSettings=current!=null && local==null;
             frameEdited=false;
+            bankOrigin=0;
+            framePresetId=null;
             frameOriginal=local==null?new Recipe():local.Info.AsShot;
             frameRecipe=frameOriginal.Copy();
         }
+        void ResetFrame()
+        {
+            if(frameEdited && EditingFrame)
+            {
+                frameEdits.Reset(current);
+                ScheduleSave();
+            }
+            revision++;
+            ClearProof();
+            ReadFileSettings();
+            Sync();
+            RefreshImage();
+            Show("Notice",false);
+        }
         void OpenFrameEditor()
         {
-            if(current!=null && current.IsRaf && !UsingBank && !frameEdited)
+            if(EditingFrame && !frameEdited)
             {
                 try
                 {
@@ -285,6 +286,7 @@ namespace RawDesk
                     {
                         frameRecipe=saved.Settings.Copy();
                         frameOriginal=saved.Original;
+                        SetSource(saved.BankOrigin,saved.PresetId);
                         frameEdited=true;
                         readingSettings=false;
                     }
@@ -292,70 +294,92 @@ namespace RawDesk
                 catch(Exception e) { Note(L.T("Не удалось восстановить настройки кадра. ")+e.Message); }
             }
             Sync();
-            if(frameEdited || UsingBank) QueueRestoredProof();
+            if(frameEdited) QueueRestoredProof();
         }
         void RememberFrameSettings()
         {
-            if(current==null || !current.IsRaf || (!frameEdited && !UsingBank)) return;
-            frameEdits.Remember(current,Active,frameOriginal);
+            if(current==null || !current.IsRaf || !frameEdited) return;
+            frameEdits.Remember(current,Active,frameOriginal,bankOrigin,framePresetId,State.Camera);
             ScheduleSave();
-        }
-        void SettingsChanged(bool fromEditor=true)
-        {
-            revision++;
-            RememberFrameSettings();
-            if(fromEditor) QueueProof();
-            else UpdateProofBadge();
-        }
-        internal void Switch(int n)
-        {
-            readingSettings=false;
-            frameOriginal=frameRecipe=null;
-            State.Active=n;
-            if(State.Camera!=null) cameraList.SelectedIndex=n;
-            Sync(); SettingsChanged(); Dirty(); UpdateBars();
         }
         void Edit()
         {
             readingSettings=false;
-            if(UsingBank) { State.BankEdited[State.Active]=true; Dirty(); }
-            else frameEdited=true;
-            SettingsChanged(); Titles();
+            frameEdited=true;
+            revision++;
+            RememberFrameSettings();
+            QueueProof();
+            Titles();
         }
         void Titles()
         {
             UpdateFrameWrite();
-            if(UsingBank)
-            {
-                bool same=IsSaved(Active);
-                bankTitle.Text=EditTarget+"    "+(same?Active.DisplayName:Active.Name==Recipe.DefaultName?
-                    L.T("Свои настройки"):L.F("{0}   ·   изменён",Active.DisplayName));
-            }
-            else bankTitle.Text=readingSettings?L.T("Чтение параметров…"):frameEdited?
-                L.F("Кадр   ·   {0}",Active.Name==Recipe.DefaultName?L.T("Свои настройки"):Active.DisplayName):
-                current==null?L.T("Выберите кадр или банк"):L.F("Из файла   ·   {0}",current.Name);
-            resetSettings.Content=UsingBank?L.T("Сбросить банк к «Как снято»"):L.T("Вернуть настройки из файла");
-            bankHint.Text=UsingBank?L.T("Автосохранение только на ПК"):L.T("Выберите банк, чтобы применить его");
-            bankTitle.ToolTip=Active.Folder=="" ? bankTitle.Text : Active.DisplayPath;
-            for(int i=0;i<7;i++) slots[i].ToolTip="C"+(i+1)+"   ·   "+
-                (State.Banks[i].Folder=="" ? State.Banks[i].DisplayName : State.Banks[i].DisplayPath);
+            int bank=ActiveCameraBank;
+            var preset=ActiveLocalPreset;
+            ShowCameraSource(bank);
+            ShowPresetSource(preset);
+            frameTitle.Foreground=frameEdited?Gold:Light;
+            if(readingSettings) frameTitle.Text=L.T("Чтение параметров…");
+            else if(bank!=0) frameTitle.Text="C"+bank+"   ·   "+State.Camera[bank-1].Name;
+            else if(preset!=null) frameTitle.Text=PresetCaption(preset);
+            else if(frameEdited) frameTitle.Text=L.T("Свои настройки");
+            else frameTitle.Text=EditingFrame?L.F("Оригинал   ·   {0}",current.Name):L.T("Выберите RAF");
+            frameTitle.ToolTip=preset==null?frameTitle.Text:preset.DisplayPath;
+            resetSettings.Visibility=frameEdited?Visibility.Visible:Visibility.Collapsed;
         }
         void Sync()
         {
             updating=true;
             try
             {
-                for(int i=0;i<7;i++) Highlight(slots[i],UsingBank && State.Active==i);
                 foreach(var apply in sync) apply();
                 Titles(); RefreshWB();
             }
             finally {updating=false;}
         }
-        void Replace(Recipe value,bool preset=false)
+        internal void ApplyRecipe(Recipe recipe,int cameraBank=0)
         {
-            if(UsingBank) State.Banks[State.Active]=value.Copy();
-            else { frameRecipe=value.Copy(); if(preset) frameOriginal=null; }
+            string id=null;
+            if(cameraBank==0 && State.Presets.Contains(recipe))
+            {
+                bool needsId=recipe.LocalId==null;
+                id=State.PresetId(recipe);
+                if(needsId)
+                {
+                    // Persist the legacy library's IDs before saving any references to them.
+                    Dirty(presets:true);
+                    if(!Flush()) return;
+                }
+            }
+            var settings=recipe.Copy();
+            settings.Exposure=Active.Exposure;
+            SetFrameCorrections(settings,null,cameraBank,id);
+        }
+
+        void SetSource(int cameraBank,string presetId)
+        {
+            bankOrigin=cameraBank;
+            var preset=cameraBank==0?State.PresetById(presetId):null;
+            framePresetId=preset==null?null:preset.LocalId;
+            if(preset!=null)
+            {
+                // Follow a moved recipe's identity, never its changed rendering settings.
+                frameRecipe.Name=preset.Name;
+                frameRecipe.Folder=preset.Folder;
+                RefreshSaved(preset);
+            }
+        }
+
+        void SetFrameCorrections(Recipe recipe,Recipe original,int cameraBank,string presetId)
+        {
+            // A preview of the previous preset must not be mistaken for this one.
+            bool hadProof=proof!=null;
+            ClearProof();
+            frameRecipe=recipe;
+            SetSource(cameraBank,presetId);
+            frameOriginal=original;
             Edit(); Sync();
+            if(hadProof) RefreshImage();
         }
         void RefreshWB()
         {
@@ -376,37 +400,67 @@ namespace RawDesk
         }
         void RefreshSaved(Recipe selected)
         {
-            selectedPreset=selected??State.Presets.FirstOrDefault();
+            selectedPreset=ActiveLocalPreset??selected??State.Presets.FirstOrDefault();
             emptyLibrary.Visibility=selectedPreset==null ? Visibility.Visible : Visibility.Collapsed;
             presetRow.Visibility=selectedPreset==null ? Visibility.Collapsed : Visibility.Visible;
             writePreset.Visibility=presetRow.Visibility;
             writePreset.IsEnabled=selectedPreset!=null && !busy;
             load.IsEnabled=browsePresets.IsEnabled=selectedPreset!=null;
-            presetName.Text=selectedPreset==null ? "" : selectedPreset.Name;
             string path=selectedPreset==null ? "" : selectedPreset.Folder;
             presetFolder.Text=path.Length>23 && path.Contains("/") ? "… / "+path.Substring(path.LastIndexOf('/')+1) : path;
             presetFolder.Visibility=presetFolder.Text=="" ? Visibility.Collapsed : Visibility.Visible;
             browsePresets.ToolTip=selectedPreset==null ? null : L.F("Выбрать рецепт\n{0}",selectedPreset.DisplayPath);
+            ShowPresetSource(ActiveLocalPreset);
+        }
+        string PresetCaption(Recipe preset)
+        {
+            return preset==ActiveLocalPreset && LocalPresetModified ? L.F("{0}   ·   изменен",preset.Name) : preset.Name;
+        }
+        void ShowPresetSource(Recipe preset)
+        {
+            bool linked=preset!=null && selectedPreset==preset;
+            Highlight(browsePresets,linked);
+            presetName.Foreground=linked?Gold:Light;
+            presetName.Text=selectedPreset==null?"":PresetCaption(selectedPreset);
         }
         void LoadNamed()
         {
-            var target=selectedPreset;
-            if(target==null) return;
-            if((UsingBank || frameEdited) && !IsSaved(Active) &&
-                !Confirm(L.F("Заменить текущие изменения рецептом «{0}»? Если нужно сохранить свои изменения, выберите «Нет», затем «Сохранить как…».",target.DisplayPath))) return;
-            Replace(target,true); Note((UsingBank?EditTarget:L.T("Кадр"))+"   ·   "+target.DisplayPath);
+            if(selectedPreset!=null) ApplyRecipe(selectedPreset);
         }
         void SaveNamed()
         {
-            var copy=EditPresetPath(Active,false);
+            var source=Active.Copy();
+            var localPreset=ActiveLocalPreset;
+            int bank=ActiveCameraBank;
+            source.Name=localPreset!=null?localPreset.Name:bank!=0?State.Camera[bank-1].Name:"";
+            source.Folder=localPreset==null?"":localPreset.Folder;
+            var copy=EditPresetPath(source,false);
             if(copy==null) return;
-            var existing=State.FindPreset(copy.Folder,copy.Name);
+            var existing=localPreset!=null && localPreset.Name==copy.Name && localPreset.Folder==copy.Folder?
+                localPreset:State.FindPreset(copy.Folder,copy.Name);
             if(existing!=null && !Confirm(L.F("Обновить рецепт «{0}» вместе со всеми сдвигами ББ?",copy.DisplayPath))) return;
-            Active.Name=copy.Name; Active.Folder=copy.Folder;
-            if(UsingBank) State.BankEdited[State.Active]=true;
+            SaveLocalRecipe(copy,existing);
+        }
+
+        internal void SaveLocalRecipe(Recipe copy,Recipe existing)
+        {
+            // Exposure belongs to the photo. Keep any value in a pre-existing library file.
+            copy.Exposure=existing==null?Recipe.Shot:existing.Exposure;
+            if(existing==null) State.Presets.Add(copy);
+            else
+            {
+                copy.LocalId=State.PresetId(existing);
+                State.Presets[State.Presets.IndexOf(existing)]=copy;
+            }
+            var id=State.PresetId(copy);
+            Dirty(presets:true);
+            if(!Flush()) return;
+            readingSettings=false;
+            frameOriginal=null;
+            frameEdited=true;
+            SetSource(0,id);
             RememberFrameSettings();
-            if(existing==null) State.Presets.Add(copy); else State.Presets[State.Presets.IndexOf(existing)]=copy;
-            RefreshSaved(copy); Titles(); Dirty(presets:true);
+            Titles();
             if(Flush()) Note(L.F("Рецепт «{0}» сохранён",copy.DisplayPath));
         }
         void Import()
@@ -422,8 +476,8 @@ namespace RawDesk
                 try { State.Add(Store.Import(path)); n++; fp|=path.EndsWith(".fp1",StringComparison.OrdinalIgnoreCase); }
                 catch(Exception e) { errors.Add(Path.GetFileName(path)+": "+e.Message); }
             }
-            if(n>0) { RefreshSaved(State.Presets.Last()); Dirty(presets:true); if(Flush()) Note(L.F("Добавлено в библиотеку: {0}. Нажмите «Загрузить».",n)); }
-            if(fp) MessageBox.Show(Win,L.T("Из FP1 перенесены настройки проявки и сдвиг активного ББ. Для остальных режимов начальные R и B равны нулю. Используются ручные тона, без приоритета ДД. DR Auto берётся из RAF.\n\nВыберите рецепт в списке и нажмите «Загрузить»."),L.T("Импорт X RAW Studio"));
+            if(n>0) { RefreshSaved(State.Presets.Last()); Dirty(presets:true); if(Flush()) Note(L.F("Добавлено в библиотеку: {0}. Выберите рецепт в списке.",n)); }
+            if(fp) MessageBox.Show(Win,L.T("Из FP1 перенесены настройки проявки и сдвиг активного ББ. Для остальных режимов начальные R и B равны нулю. Используются ручные тона, без приоритета ДД. DR Auto берётся из RAF.\n\nВыберите рецепт в списке, чтобы применить его к кадру."),L.T("Импорт X RAW Studio"));
             if(errors.Count>0) Error(string.Join("\n",errors.Take(8)));
         }
         void ExportPreset(Recipe recipe)
@@ -442,11 +496,17 @@ namespace RawDesk
             var w=Dialog(L.T("Рецепты и текущие настройки"),p,408);
             var source=selectedPreset;
             if(source!=null) AddPresetActions(w,p,source);
+            if(Enumerable.Range(0,7).Any(HasLocalCopy))
+            {
+                var copies=Btn(L.T("Копии на ПК…"),delegate { w.DialogResult=true; });
+                copies.Name="ShowLocalCopies";
+                copies.Margin=new Thickness(0,0,0,12); p.Children.Add(copies);
+            }
             var title=Text(L.T("Текущие настройки"),13,Gold); title.Margin=new Thickness(0,0,0,12); p.Children.Add(title);
             p.Children.Add(Btn(L.T("Экспортировать настройки в .kadr"),delegate {w.Close(); ExportPreset(Active);}));
             var read=Btn(L.T("Считать текущий ББ камеры по USB"),delegate {w.Close();ReadWB();});
             read.IsEnabled=!busy; read.Margin=new Thickness(0,8,0,0);p.Children.Add(read);
-            w.ShowDialog();
+            if(w.ShowDialog()==true) LocalCopies();
         }
         void AddPresetActions(Window w,StackPanel p,Recipe source)
         {
@@ -471,6 +531,11 @@ namespace RawDesk
             {
                 w.Close();
                 if(!Confirm(L.F("Удалить «{0}» из библиотеки? Текущие банки не изменятся.",source.DisplayPath))) return;
+                if(source==ActiveLocalPreset)
+                {
+                    framePresetId=null;
+                    RememberFrameSettings();
+                }
                 State.Presets.Remove(source);
                 RefreshSaved(State.Presets.FirstOrDefault(r=>string.Equals(r.Folder,source.Folder,StringComparison.OrdinalIgnoreCase)));
                 Titles(); Dirty(presets:true); Flush();
@@ -482,12 +547,12 @@ namespace RawDesk
         {
             var copy=Active.Copy();
             var panel=new DockPanel{Margin=new Thickness(19)};
-            var w=Dialog(L.F("{0}   ·   Сдвиги баланса белого",UsingBank?EditTarget:L.T("Кадр")),panel,488);
+            var w=Dialog(L.F("{0}   ·   Сдвиги баланса белого",L.T("Кадр")),panel,488);
             w.SizeToContent=SizeToContent.Manual; w.Height=Math.Min(700,SystemParameters.WorkArea.Height*.94);
             var footer=new DockPanel{Margin=new Thickness(0,14,0,0)};
             var cancel=Btn(L.T("Отмена"),()=>w.Close()); cancel.IsCancel=true; cancel.Margin=new Thickness(8,0,0,0);
             Dock(footer,cancel,System.Windows.Controls.Dock.Right);
-            var done=Btn(UsingBank?L.T("Применить к банку"):L.T("Применить к кадру"),delegate {w.DialogResult=true;});done.Style=(Style)Win.FindResource("accent");footer.Children.Add(done);
+            var done=Btn(L.T("Применить к кадру"),delegate {w.DialogResult=true;});done.Style=(Style)Win.FindResource("accent");footer.Children.Add(done);
             Dock(panel,footer,System.Windows.Controls.Dock.Bottom);
             var rows=new StackPanel();
             for(int i=0;i<Recipe.Modes.Length;i++)
@@ -502,7 +567,7 @@ namespace RawDesk
                 rows.Children.Add(row);
             }
             panel.Children.Add(new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-            if(w.ShowDialog()==true) Replace(copy);
+            if(w.ShowDialog()==true) { frameRecipe=copy; Edit(); Sync(); }
         }
         Window Dialog(string title,UIElement content,double width)
         {

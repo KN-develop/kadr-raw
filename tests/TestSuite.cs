@@ -221,18 +221,29 @@ namespace RawDesk
             ClickCard(shell,0);
             Check(shell.Q<StackPanel>("EditPane").IsEnabled && shell.Q<Button>("Export").IsEnabled &&
                   shell.Q<Button>("Proof").IsEnabled,"Editing unavailable on RAF after JPEG click");
+            var first=(Frame)list.Items[0];
+            var second=(Frame)list.Items[2];
+            var third=(Frame)list.Items[4];
+            shell.AcceptCamera(Enumerable.Range(1,7).Select(n=>new Recipe {Name="Camera "+n,WB=2,Red=n}).ToArray());
+            string camera=Store.Encode(shell.State.Camera);
+            shell.ApplyCameraBank(0);
+            Check(shell.Active.Red==1 && shell.Active!=shell.State.Camera[0],"Camera settings were not copied to the RAF");
             ExposureTests.Check(shell);
             InfoPanelTests.Check(shell);
-            shell.Switch(0);
             var wb=shell.Q<StackPanel>("EditPane").Children.OfType<ComboBox>().First();
             wb.SelectedIndex=1; shell.SetPair(4,-5); wb.SelectedIndex=4; shell.SetPair(-2,6); wb.SelectedIndex=1;
             Check(shell.Active.Blue==-5 && shell.Active.Red==4,"Previous mode did not restore");
-            shell.Switch(3); wb.SelectedIndex=1; shell.SetPair(-1,-1); shell.Switch(0);
-            Check(shell.Active.Blue==-5 && shell.Active.Red==4,"Previous bank did not restore");
+            ClickCard(shell,2);
+            shell.ApplyCameraBank(3);
+            Check(shell.Active.Red==4 && shell.Active.Blue==0,"Second RAF inherited first RAF edits");
+            shell.SetPair(-1,-1);
+            ClickCard(shell,0);
+            Check(shell.Active.Blue==-5 && shell.Active.Red==4 && shell.Active.Pair(4).B==6,"Previous RAF did not restore");
+            Check(Store.Encode(shell.State.Camera)==camera,"Frame edits changed the camera snapshot");
             var source=new Recipe { WB=0x8001, Red=-3, Blue=-2, Film=16 };
             var merged=shell.Active.Copy(); merged.TakeWhiteBalance(source);
             Check(merged.WB==0x8001 && merged.Red==-3 && merged.Blue==-2 && merged.Film==Recipe.Shot &&
-                merged.Pair(2).B==-5 && merged.Pair(4).B==6,"Merge one WB into a bank");
+                merged.Pair(2).B==-5 && merged.Pair(4).B==6,"Merge one WB into the frame settings");
             wb.IsDropDownOpen=true;
             Pump(80);
             Check(wb.ItemContainerGenerator.ContainerFromIndex(1)!=null,"WB selection popup");
@@ -241,7 +252,7 @@ namespace RawDesk
             CheckDialog(shell,"Matrix","matrix");
             CheckDialog(shell,"SaveNamed","named");
             Check(shell.State.Presets.Count==1 && shell.State.Presets[0].Name=="Тест · 14 режимов","Named save");
-            shell.Switch(1);
+            ClickCard(shell,4);
             var load=shell.Q<StackPanel>("EditPane").Children.OfType<DockPanel>()
                 .SelectMany(p=>p.Children.OfType<Button>()).Single(b=>(b.Content as string)=="Загрузить");
             Check(load.IsEnabled,"Preset load is disabled");
@@ -249,7 +260,8 @@ namespace RawDesk
             Check(shell.Active.Blue==-5 && shell.Active.Red==4 && shell.Active.Pair(4).B==6,"Named load");
             shell.SetPair(1,2);
             Check(shell.State.Presets[0].Blue==-5,"Edit changed the named snapshot");
-            shell.Switch(0);
+            ClickCard(shell,0);
+            Check(shell.Active.Red==4 && shell.Active.Blue==-5,"Editing a loaded preset affected the original RAF");
             CheckOutputStrip(shell,dir);
             CheckDialog(shell,"PresetMenu","menu");
             CheckDialog(shell,"Help","help");
@@ -258,7 +270,13 @@ namespace RawDesk
             Pump(100); Capture(shell,"compact");
             w.Close(); Pump(50);
             var settings=Store.LoadWorkspace();
-            Check(settings.Banks[0].Blue==-5 && settings.Banks[0].Pair(4).B==6,"Autosave failed");
+            var edits=new FrameEdits();
+            var restored=edits.Read(first);
+            var other=edits.Read(second);
+            var loaded=edits.Read(third);
+            Check(restored!=null && restored.Settings.Red==4 && restored.Settings.Blue==-5 && restored.Settings.Pair(4).B==6 &&
+                other!=null && other.Settings.Blue==-1 && loaded!=null && loaded.Settings.Blue==2,"Per-RAF autosave failed");
+            Check(Store.Encode(settings.Camera)==camera,"Camera snapshot changed on restart");
             Check(settings.Presets.Count==1 && settings.Presets[0].Pair(4).B==6 && settings.Presets[0].Blue==-5,
                 "Named preset lost on restart");
             var labels=Store.Read<System.Collections.Generic.Dictionary<string,int>>(Store.Labels(dir));
@@ -272,6 +290,8 @@ namespace RawDesk
             Console.WriteLine("UI OK: left clicks, recycled cards, separate RAF/JPEG, zoom, labels, JPEG lock, WB switch, named save/load and restart.");
             PresetPickerTests.Check();
             FrameEditTests.Check();
+            CorrectionMenuTests.Check();
+            CorrectionSourceTests.Check();
             ProofTests.Check();
             CullingTests.Run();
             SelectionTests.Run();

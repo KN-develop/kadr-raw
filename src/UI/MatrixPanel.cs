@@ -23,9 +23,9 @@ namespace RawDesk
             var slots=Combo(); slots.Name="MatrixSlots";
             foreach(var name in BankNames()) slots.Items.Add(name);
             slots.Items.Add(L.T("Все C1–C7   ·   98 пар"));
-            slots.SelectedIndex=cameraList.SelectedIndex<0?State.Active:cameraList.SelectedIndex;
+            slots.SelectedIndex=Math.Max(0,cameraList.SelectedIndex);
             panel.Children.Add(Field(L.T("Банк камеры"),slots,112));
-            var hint=Text(L.T("Сравните баланс белого с рабочими банками ПК, затем выберите направление переноса. Имена и другие настройки не изменятся."));
+            var hint=Text(L.T("Сравните баланс белого с локальными копиями. Синхронизация не изменяет настройки открытого кадра."));
             hint.TextWrapping=TextWrapping.Wrap; hint.Margin=new Thickness(0,12,0,10); panel.Children.Add(hint);
             var note=Text(MatrixWarning,13,Gold);
             note.TextWrapping=TextWrapping.Wrap; panel.Children.Add(note);
@@ -76,8 +76,10 @@ namespace RawDesk
         }
 
         // null cancels the comparison, false imports to the PC, true writes to USB.
-        bool? PreviewMatrices(MatrixSync[] banks,bool includeSettings,int source,string directSource)
+        bool? PreviewMatrices(MatrixSync[] banks,string directSource)
         {
+            bool includeSettings=directSource!=null;
+            bool missingCopy=!includeSettings && banks.Any(b=>!HasLocalCopy(b.Number-1));
             var root=new DockPanel {Margin=new Thickness(18)};
             var dialog=Dialog(L.T("Сравнение баланса белого"),root,688);
             dialog.Name="MatrixPreview";
@@ -109,8 +111,7 @@ namespace RawDesk
                 foreach(Button tab in tabs.Children) Highlight(tab,(int)tab.Tag==bank.Number);
                 captions.Children.Clear(); rows.Children.Clear(); scroll.ScrollToTop();
                 var local=bank.Local; var body=bank.Body;
-                int localNumber=includeSettings?source+1:bank.Number;
-                var sourceLabel=directSource??L.F("ПК   ·   C{0}",localNumber);
+                var sourceLabel=directSource??(HasLocalCopy(bank.Number-1)?L.F("ПК   ·   C{0}",bank.Number):L.T("Нет копии на ПК"));
                 captions.Children.Add(ComparisonRow(L.T("Режим ББ"),sourceLabel,L.F("Камера   ·   C{0}",bank.Number),true));
                 rows.Children.Add(ComparisonRow(L.T("Имя банка"),local.DisplayName,body.Name,!includeSettings));
                 rows.Children.Add(ComparisonRow(L.T("Активный режим"),ModeText(local.WB),ModeText(body.WB)));
@@ -148,7 +149,8 @@ namespace RawDesk
                 back.Visibility=deciding || includeSettings?Visibility.Collapsed:Visibility.Visible;
                 if(deciding)
                 {
-                    note.Text=L.F("Перенос затронет {0}. Изменятся только сдвиги ББ, температура и активный режим. Выберите направление.",scope);
+                    note.Text=missingCopy?L.T("Сначала сохраните копии выбранных банков через «Камера → ПК»."):
+                        L.F("Перенос затронет {0}. Изменятся только сдвиги ББ, температура и активный режим. Выберите направление.",scope);
                     return;
                 }
                 if(toCamera.Value)
@@ -175,20 +177,17 @@ namespace RawDesk
             var read=Btn(L.T("Камера → ПК"),()=>show(false));
             read.Name="ToPC"; read.Margin=new Thickness(0,0,4,0); choose.Children.Add(read);
             var send=Btn(L.T("ПК → камера…"),()=>show(true));
-            send.IsEnabled=banks.Any(b=>b.ChangesCamera);
+            send.IsEnabled=!missingCopy && banks.Any(b=>b.ChangesCamera);
             send.Name="ToCamera"; send.Margin=new Thickness(4,0,0,0); choose.Children.Add(send);
             back.Click+=delegate {show(null);};
             show(includeSettings?(bool?)true:null);
             return dialog.ShowDialog()==true?write:null;
         }
 
-        async Task CompareMatrices(int[] indices,Recipe fullRecipe,WriteSource origin=WriteSource.WorkingBank)
+        async Task CompareMatrices(int[] indices,Recipe fullRecipe,string directSource=null)
         {
             if(busy || !synced || State.Camera==null) return;
-            int selected=cameraList.SelectedIndex;
             bool includeSettings=fullRecipe!=null;
-            int source=State.Active;
-            string directSource=origin==WriteSource.Frame?current.Name:origin==WriteSource.Library?L.T("Мои рецепты"):null;
             var locals=indices.Select(i=>(fullRecipe??State.Banks[i]).Copy()).ToArray();
             var expected=indices.Select(i=>State.Camera[i].Copy()).ToArray();
             var stopCaption=B("Stop").Content;
@@ -213,7 +212,7 @@ namespace RawDesk
                     }
                 });
                 if(stop) { Note(L.T("Остановлено")); return; }
-                var direction=PreviewMatrices(banks,includeSettings,source,directSource);
+                var direction=PreviewMatrices(banks,directSource);
                 if(!direction.HasValue) return;
                 if(!direction.Value)
                 {
@@ -225,12 +224,10 @@ namespace RawDesk
                     foreach(var bank in banks)
                     {
                         int n=bank.Number-1;
-                        State.Banks[n]=MatrixSync.WithBalance(bank.Local,bank.Body);
+                        State.Banks[n]=HasLocalCopy(n)?MatrixSync.WithBalance(bank.Local,bank.Body):bank.Body.Copy();
                         State.BankEdited[n]=true;
                     }
-                    // A frame may have unsaved edits unrelated to these banks.
-                    if(UsingBank) Switch(indices.Length==1?indices[0]:source);
-                    else { Sync(); Dirty(); }
+                    Dirty();
                     if(Flush()) Note(L.F("Камера → ПК   ·   {0} пар ББ",banks.Length*Recipe.Modes.Length));
                     return;
                 }
@@ -243,9 +240,7 @@ namespace RawDesk
                 var all=State.Camera.Select(r=>r.Copy()).ToArray();
                 for(int i=0;i<indices.Length;i++)
                     all[indices[i]]=saved[i];
-                if(origin!=WriteSource.WorkingBank) CacheCamera(all);
-                else AcceptCamera(all);
-                cameraList.SelectedIndex=indices.Length==1?indices[0]:selected;
+                AcceptCamera(all);
                 if(Flush()) Note(L.F("Камера подтвердила {0} пар ББ.",banks.Length*Recipe.Modes.Length));
             }
             catch(OperationCanceledException) { if(stop) Note(L.T("Остановлено")); }

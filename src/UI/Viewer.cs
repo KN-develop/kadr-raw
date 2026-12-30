@@ -31,7 +31,7 @@ namespace RawDesk
             // working. WPF's default ListBoxItem click depends on acquiring focus.
             strip.PreviewMouseDown+=delegate(object sender,MouseButtonEventArgs e)
             {
-                if(e.ChangedButton!=MouseButton.Left) return;
+                if(e.ChangedButton!=MouseButton.Left && e.ChangedButton!=MouseButton.Right) return;
                 var hit=e.OriginalSource as DependencyObject;
                 if(hit==null) return;
                 var card=ItemsControl.ContainerFromElement(strip,hit) as ListBoxItem;
@@ -39,12 +39,14 @@ namespace RawDesk
                 int pos=strip.ItemContainerGenerator.IndexFromContainer(card);
                 if(pos<0 || pos>=visible.Count) return;
                 e.Handled=true;
+                if(e.ChangedButton==MouseButton.Right) return; // Preserve the selection for the context menu.
                 var modifiers=Keyboard.Modifiers;
                 var checkbox=card.Template.FindName("picked",card) as Border;
                 if(checkbox!=null && (hit==checkbox || checkbox.IsAncestorOf(hit)))
                     modifiers|=ModifierKeys.Control;
                 SelectCard(pos,modifiers);
             };
+            strip.PreviewMouseUp+=StripMenu;
             picture.RenderTransform=imageOffset;
             picture.SizeChanged+=delegate { RefreshHistogramPoint(); };
             stage.SizeChanged+=delegate { Scale(); };
