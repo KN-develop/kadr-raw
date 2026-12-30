@@ -24,10 +24,14 @@ namespace RawDesk
         // pending reset and must also take precedence over the on-disk copy.
         readonly Dictionary<Frame,Snapshot> pending=new Dictionary<Frame,Snapshot>();
 
+        internal static string FileKey(Frame frame)
+        {
+            return Store.PathKey(frame.FilePath)+"-"+frame.Length.ToString("X")+"-"+frame.WriteUtcTicks.ToString("X");
+        }
+
         internal static string PathFor(Frame frame)
         {
-            string key=Store.PathKey(frame.FilePath)+"-"+frame.Length.ToString("X")+"-"+frame.WriteUtcTicks.ToString("X");
-            return Path.Combine(Store.Root,"edits",key+".json");
+            return Path.Combine(Store.Root,"edits",FileKey(frame)+".json");
         }
 
         internal Snapshot Read(Frame frame)

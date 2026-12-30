@@ -107,6 +107,17 @@ namespace RawDesk
             TestSuite.Pump(450);
             Require(Width==96 && opens==expected && profiles.IsEmpty,"Unexpected proof after cancellation or navigation");
         }
+        void Restored(int expected,bool fast)
+        {
+            TestSuite.Wait(()=>opens!=expected || (fast?SmallProof:FullProof),"Missing cached preview on return");
+            TestSuite.Pump(500); // Longer than the automatic preview delay.
+            Require(opens==expected && profiles.IsEmpty && connect.IsEnabled && (fast?SmallProof:FullProof),
+                "Returning to an unchanged RAF started a USB request or lost the cached preview");
+            var source=shell.Q<TextBlock>("SourceText").Text;
+            Require(source.StartsWith(fast?"Быстрое превью":"Предпросмотр") && source.Contains("Пробел для сравнения") &&
+                shell.Q<Button>("ResetProof").IsVisible && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
+                "Restored preview has the wrong quality, status or histogram");
+        }
         void Run(string roll)
         {
             // PreviewTests reserves the last 512 bytes after metadata for the CFA stub.
@@ -153,6 +164,8 @@ namespace RawDesk
             Require(shell.ActiveCameraBank==1 && shell.Active.Red==1 && shell.Active!=workspace.Camera[0],
                 "Selecting C1 did not copy the camera recipe");
             Click("Proof"); Upload(1,1); Finish();
+            Click("Next"); NoProof(1);
+            Click("Prev"); Restored(1,false);
             var first=picture.Source;
             cameraList.SelectedIndex=2;
             Require(picture.Source==first && shell.ActiveCameraBank==3 &&
@@ -206,7 +219,21 @@ namespace RawDesk
             Click("Cull"); Click("Convert"); TestSuite.Pump(450);
             Require(opens==5 && FullProof,"Mode switch repeated an in-flight or finished proof");
             Require(shell.Active.Red==2 && shell.Active.Blue==-5,"The second RAF lost its independent edits");
+            Click("Next"); NoProof(5);
+            Click("Prev"); Restored(5,false);
+            Space(true);
+            Require(Width==96 && shell.Q<TextBlock>("HistogramSource").Text=="Превью RAF",
+                "Comparing a restored proof did not show the original");
+            Space(false);
+            Require(FullProof && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
+                "Releasing Space did not restore the cached preview and histogram");
+            auto.IsChecked=false;
+            fast.IsChecked=true;
+            Click("Next"); NoProof(5);
+            Click("Prev"); NoProof(5); // Full resolution cannot satisfy a fast preview lookup.
+            fast.IsChecked=false;
             Click(reset); NoProof(5);
+            auto.IsChecked=true;
             Require(cameraList.SelectedIndex==-1 && Store.Encode(shell.Active)==original,
                 "Restoring file settings retained the edited recipe");
             cameraList.SelectedIndex=1;
@@ -232,6 +259,9 @@ namespace RawDesk
             Click("Cull"); Click("Prev"); NoProof(9);
             Click("Convert"); Upload(10,-1); Finish();
             Click("ResetProof");
+            auto.IsChecked=false;
+            Click("Next"); NoProof(10);
+            Click("Prev"); NoProof(10); // Explicit reset must forget the prior result, even with unchanged settings.
             Require(Store.Encode(workspace.Banks)==pcBanks && Store.Encode(workspace.Camera)==cameraBanks,
                 "Editing RAF files changed the PC or camera banks");
             camera[1].Red=6;
@@ -240,6 +270,7 @@ namespace RawDesk
             Require(workspace.Camera[1].Red==6 && shell.Active.Red==-1 && cameraList.SelectedIndex==-1,
                 "Camera refresh lost the RAF's private settings or selected a bank");
             Click(reset); NoProof(10);
+            auto.IsChecked=true;
             cameraList.SelectedIndex=2;
             Upload(11,3); Finish();
             var bankProof=picture.Source;
@@ -297,6 +328,9 @@ namespace RawDesk
             Click("Proof"); Upload(17,3); Finish();
             Require(shell.Q<TextBlock>("SourceText").Text.Contains("Быстрое превью") &&
                 Store.Read<Workspace>(Store.Settings).FastProof,"Fast preview label or preference missing");
+            strip.SelectedItem=strip.Items.Cast<Frame>().Single(f=>f.Name=="DSCF0002_1.jpg");
+            TestSuite.Wait(()=>Width==2560,"Missing paired JPEG before returning to a fast preview");
+            Click("ReturnRaw"); Restored(17,true);
             var manual=picture.Source;
             var beforeGroup=shell.Active;
             auto.IsChecked=true;
@@ -351,6 +385,77 @@ namespace RawDesk
             shell.SelectCard(0,ModifierKeys.None);
             Require(shell.ActiveLocalPreset==preset && shell.Active.Red==9 && shell.ActiveCameraBank==0,
                 "Changing selection during USB applied a late bank to an extra RAF or lost the group recipe");
+            NoProof(23); // Same recipe as the second RAF's last proof, but a different source file.
+            bankCamera=null;
+            Click("Proof"); Upload(24,9); Finish();
+            Click("Next"); NoProof(24);
+            Click("Prev"); Restored(24,true);
+            Click("Next"); NoProof(24);
+            shell.SelectCard(0,ModifierKeys.Control);
+            var ev=editor.Children.OfType<Grid>()
+                .Single(grid=>grid.Children.OfType<TextBlock>().Any(label=>label.Text=="Экспозиция, EV"))
+                .Children.OfType<ComboBox>().Single();
+            ev.SelectedIndex=9;
+            shell.SelectCard(0,ModifierKeys.None);
+            Require(shell.Active.Exposure==2 && shell.ActiveLocalPreset==preset && !shell.LocalPresetModified,
+                "Group EV did not reach the other RAF independently of its recipe");
+            NoProof(24); // Exposure is excluded from recipe matching, but must invalidate a camera proof.
+
+            auto.IsChecked=true;
+            Upload(25,9); Finish();
+            var file=shell.SelectedFrames().Single();
+            string path=new ProofCache(Store.Root).PathFor(file,shell.DevelopmentSettings(),true);
+            Require(File.Exists(path) && File.ReadAllBytes(path).SequenceEqual(reduced),
+                "The saved preview must be the uncropped camera JPEG");
+            disconnected=true;
+            Reopen(roll,file.Name);
+            Restored(25,true);
+            Require(shell.Active.Exposure==2 && shell.State.AutoProof,"Incorrect saved EV or auto mode");
+            shell.Q<CheckBox>("AutoProof").IsChecked=false;
+            CropStore.Save(file.FilePath,new Crop { Left=.25,Width=.5 });
+            Reopen(roll,file.Name);
+            TestSuite.Wait(()=>Width==1040,"Saved crop not applied to the cached preview after restart");
+            TestSuite.Pump(450);
+            Require(opens==25 && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
+                "Restoring a cropped proof opened USB or lost the histogram");
+            File.WriteAllText(path,"invalid cache");
+            Reopen(roll,file.Name);
+            TestSuite.Wait(()=>Width==48,"Corrupt cached preview did not fall back to the embedded image");
+            TestSuite.Pump(450);
+            Require(opens==25 && shell.Active.Exposure==2 && !shell.Q<Button>("ResetProof").IsVisible,
+                "Invalid cached JPEG disturbed manual mode or the saved correction");
+            disconnected=false;
+            shell.Q<CheckBox>("AutoProof").IsChecked=true;
+            Upload(26,9); resume.Set();
+            TestSuite.Wait(()=>connect.IsEnabled && Width==1040,"Could not rebuild a damaged preview");
+            Require(File.ReadAllBytes(path).SequenceEqual(reduced),"Corrupt JPEG still in cache");
+            Click("ResetProof");
+            Require(!File.Exists(path) && File.Exists(file.FilePath) && File.Exists(CropStore.PathFor(file.FilePath)),
+                "Reset removed the RAF or its crop, or retained its proof");
+            shell.Q<CheckBox>("AutoProof").IsChecked=false;
+            Click("Next"); NoProof(26);
+            File.WriteAllBytes(path,reduced);
+            Click("Prev");
+            // Change the source while the cold read is queued on the UI dispatcher.
+            File.SetLastWriteTimeUtc(file.FilePath,File.GetLastWriteTimeUtc(file.FilePath).AddMinutes(1));
+            TestSuite.Wait(()=>!shell.Q<Button>("ResetProof").IsVisible && Width==48,
+                "A late cache read replaced the embedded preview of a changed RAF");
+            Require(opens==26,"Checking a stale cache unexpectedly started a camera request");
+        }
+
+        void Reopen(string roll,string name)
+        {
+            shell.Win.Close();
+            shell=new Shell(Store.LoadWorkspace(),Open);
+            var win=shell.Win;
+            win.ShowInTaskbar=false; win.ShowActivated=false;
+            win.WindowStartupLocation=WindowStartupLocation.Manual; win.Left=-16000; win.Top=-16000;
+            win.WindowState=WindowState.Normal; win.Width=1344; win.Height=904;
+            picture=shell.Q<Image>("Picture"); connect=shell.Q<Button>("Connect");
+            win.Show();
+            Click("Convert");
+            shell.OpenFolder(roll,name);
+            TestSuite.Wait(()=>picture.Source!=null,"Missing photo after restarting the editor");
         }
 
         internal static void Check()
@@ -362,7 +467,7 @@ namespace RawDesk
             try
             {
                 tests.Run(Directory.CreateDirectory(Path.Combine(root,"roll")).FullName);
-                Console.WriteLine("Proof OK: full and fast previews, bank and preset retention, reset, auto, debounce, navigation, USB recovery, export.");
+                Console.WriteLine("Proof OK: full and fast previews, disk reuse, EV, restart offline, crop, corrupt cache, reset, auto, debounce, navigation, USB recovery, export.");
             }
             finally
             {

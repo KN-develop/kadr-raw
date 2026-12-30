@@ -22,7 +22,7 @@ namespace RawDesk
 
         void ShowSettings()
         {
-            var panel=new StackPanel { Margin=new Thickness(22) };
+            var panel=new StackPanel { Margin=new Thickness(22,16,22,18) };
             var dialog=Dialog(L.T("Настройки"),panel,438);
             panel.Children.Add(Text(L.T("Язык интерфейса"),17));
             var language=Combo();
@@ -34,7 +34,7 @@ namespace RawDesk
             panel.Children.Add(language);
             if(busy)
             {
-                var wait=Text(L.T("Язык можно сменить после завершения операции USB."),13,Muted);
+                var wait=Text(L.T("Сменить язык и очистить кэш можно после завершения операции USB."),13,Muted);
                 wait.TextWrapping=TextWrapping.Wrap;
                 panel.Children.Add(wait);
             }
@@ -44,7 +44,31 @@ namespace RawDesk
                 IsChecked=!State.SkipDeleteConfirmation, Margin=new Thickness(0,14,0,6) };
             panel.Children.Add(confirm);
             var hint=Text(L.T("Без подтверждения клавиша Delete и кнопка удаления сразу перемещают все выделенные файлы в корзину."),13,Muted);
-            hint.TextWrapping=TextWrapping.Wrap; hint.Margin=new Thickness(0,0,0,18); panel.Children.Add(hint);
+            hint.TextWrapping=TextWrapping.Wrap; panel.Children.Add(hint);
+            panel.Children.Add(SeparatorLine());
+            panel.Children.Add(Text(L.T("Кэш превью"),17));
+            var sizes=Workspace.ProofCacheSizes;
+            var limit=Combo();
+            limit.Name="ProofCacheGB";
+            foreach(int gb in sizes) limit.Items.Add(L.F("{0} ГБ",gb));
+            limit.SelectedIndex=Array.IndexOf(sizes,State.ProofCacheGB);
+            if(limit.SelectedIndex<0) limit.SelectedIndex=Array.IndexOf(sizes,2);
+            var clear=Btn(L.T("Очистить кэш…"),delegate
+            {
+                if(busy) return;
+                var answer=MessageBox.Show(dialog,
+                    L.T("Удалить все превью из кэша?\n\nИсходные RAF, правки и экспортированные JPEG сохранятся. Текущее превью останется на экране."),
+                    L.T("Кэш превью"),MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No);
+                if(answer==MessageBoxResult.Yes && !busy) ClearProofCache();
+            });
+            clear.Name="ClearProofCache"; clear.IsEnabled=!busy; clear.Margin=new Thickness(8,0,0,0);
+            var cacheControls=new DockPanel();
+            Dock(cacheControls,clear,System.Windows.Controls.Dock.Right);
+            cacheControls.Children.Add(limit);
+            var cacheRow=Field(L.T("Лимит на диске"),cacheControls,116);
+            cacheRow.Margin=new Thickness(0,10,0,6); panel.Children.Add(cacheRow);
+            var cacheHint=Text(L.T("Если коррекция не менялась, готовое превью открывается из кэша без повторной проявки."),13,Muted);
+            cacheHint.TextWrapping=TextWrapping.Wrap; cacheHint.Margin=new Thickness(0,0,0,16); panel.Children.Add(cacheHint);
             var buttons=new DockPanel();
             var cancel=Btn(L.T("Отмена"),()=>dialog.Close());
             cancel.IsCancel=true; cancel.Margin=new Thickness(8,0,0,0);
@@ -54,11 +78,16 @@ namespace RawDesk
             buttons.Children.Add(save); panel.Children.Add(buttons);
             if(dialog.ShowDialog()!=true) return;
             string next=language.SelectedIndex==1?"en":"ru";
-            if(State.SkipDeleteConfirmation==(confirm.IsChecked!=true) && next==L.Language) return;
+            int gbLimit=sizes[limit.SelectedIndex];
+            bool limitChanged=State.ProofCacheGB!=gbLimit;
+            if(!limitChanged && State.SkipDeleteConfirmation==(confirm.IsChecked!=true) && next==L.Language) return;
             State.SkipDeleteConfirmation=confirm.IsChecked!=true;
             State.Language=next;
+            State.ProofCacheGB=gbLimit;
             Dirty();
-            if(Flush() && next!=L.Language) ChangeLanguage(next);
+            bool saved=Flush();
+            if(saved && limitChanged) TrimProofCache();
+            if(saved && next!=L.Language) ChangeLanguage(next);
             else UpdateBars();
         }
 
@@ -120,6 +149,7 @@ namespace RawDesk
 
         void RemoveFromRoll(HashSet<Frame> removed,int first)
         {
+            proofCache.Forget(removed);
             foreach(var file in removed)
             {
                 Totals(file)[file.Label]--;

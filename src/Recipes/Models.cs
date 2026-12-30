@@ -191,6 +191,8 @@ namespace RawDesk
         public const int CurrentVersion = 2;
         public int Version = CurrentVersion, Active;
         public bool Advance, AutoProof, FastProof, SkipDeleteConfirmation, InfoCollapsed, FoldersCollapsed;
+        internal static readonly int[] ProofCacheSizes={1,2,5,10,20};
+        public int ProofCacheGB=2;
         public double FolderShare=0.6;
         public int LeftPanelWidth=270, RightPanelWidth=318;
         public int StripHeight=135;
@@ -207,6 +209,7 @@ namespace RawDesk
         public void Check() { Check(true); }
         internal void Check(bool includePresets)
         {
+            if(!ProofCacheSizes.Contains(ProofCacheGB)) ProofCacheGB=2;
             if (Version != CurrentVersion || Banks == null || Banks.Length != 7 || Active < 0 || Active > 6 || Presets == null)
                 throw new InvalidDataException(L.T("Неизвестный формат настроек."));
             if(BankEdited==null || BankEdited.Length!=7) throw new InvalidDataException(L.T("Ошибочные флаги рабочих банков."));

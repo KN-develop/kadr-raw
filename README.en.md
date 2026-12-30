@@ -1,4 +1,4 @@
-# Kadr RAW 0.9.6 · Windows x64
+# Kadr RAW 0.9.7 · Windows x64
 
 **Made by photographers, for photographers.**
 
@@ -12,7 +12,9 @@ Send suggestions, camera compatibility questions and bug reports to the develope
 
 ## Compatibility
 
-You can cull photos and manage local recipes without a connected camera. The app accepts photos from FUJIFILM (RAF), Nikon (NEF), Canon (CR2 and CR3), and Sony (ARW, SR2, SRF), DNG files from a variety of cameras and smartphones, and files with the extensions `.raw`, `.jpg`, and `.jpeg`.
+You can cull photos, manage local recipes and view saved previews without a connected camera. Generating a new preview or exporting a RAF to JPEG requires a compatible FUJIFILM camera connected over USB.
+
+The app accepts photos from FUJIFILM (RAF), Nikon (NEF), Canon (CR2 and CR3), and Sony (ARW, SR2, SRF), DNG files from a variety of cameras and smartphones, and files with the extensions `.raw`, `.jpg`, and `.jpeg`.
 
 **Tested cameras:**
 
@@ -123,7 +125,7 @@ Kadr RAW saves edits on your PC and restores them when you return to the photo, 
 - **Camera bank.** Changing any setting except EV removes the bank link and highlight. Both return when the settings match the bank again.
 - **Local recipe.** When the photo’s settings differ from the recipe, its name is highlighted and marked **modified**. The link stays in place. Changing only EV does not trigger this label.
 
-Click **Restore settings from file** to clear adjustments for the current RAF only, including EV and its link to a source, even when several photos are selected. The app restores the original settings and embedded preview. The crop is saved separately. To see the embedded preview while keeping your edits, click **Reset preview** above the photo.
+Click **Restore settings from file** to clear adjustments for the current RAF only, including EV and its link to a source, even when several photos are selected. The app restores the original settings and embedded preview. The crop is saved separately. To return to the embedded preview while keeping your edits, click **Reset preview** above the photo. Both commands remove the full-resolution and fast previews for the current RAF from the cache. To compare temporarily with the original, hold **Space**.
 
 To send settings from the open RAF directly to your camera, click **Write photo settings to camera…**. Check the filename, choose a bank (C1–C7), and click **Write to C… and verify**. The app sends supported settings from the file along with your edits. You can skip saving a recipe to the library.
 
@@ -231,13 +233,23 @@ Before writing each bank, the app checks it against the values in the comparison
 
 Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure compensation in 1/3 EV steps from −2 to +3 EV. Examples include −2/3, +1/3, and +1 2/3 EV. Previously saved values remain compatible.
 
-- Click **Preview** or press **Shift+Enter** to generate a camera preview of the current RAF only. The app applies the crop on screen and deletes the temporary JPEG after loading it.
+- Click **Preview** or press **Shift+Enter** to request a new preview of the current RAF from the camera, even if a matching preview is already cached. The new result replaces the saved preview for the selected mode.
 - When you switch camera banks, choose a different local recipe or adjust individual settings, the last preview of that RAF stays on screen until the camera returns a new one. If the request fails, the previous preview stays visible. With **Auto preview** off, press **Shift+Enter** to see the new settings.
-- **Fast preview** below the photo in **Develop** works for both manual and automatic previews. It’s off by default, so the camera sends a full-resolution Fine JPEG. With **Fast preview** on, a FUJIFILM X-T30 II sends a 3120 × 2080 JPEG instead of 6240 × 4160 pixels. Kadr RAW remembers your choice after a restart. If **Auto preview** is on and a preview is already visible, toggling **Fast preview** requests a new preview at the selected size.
+- **Fast preview** below the photo in **Develop** works for both manual and automatic previews. It’s off by default, so the camera sends a full-resolution Fine JPEG. With **Fast preview** on, a FUJIFILM X-T30 II sends a 3120 × 2080 JPEG instead of 6240 × 4160 pixels. Kadr RAW remembers your choice after a restart. If **Auto preview** is on and a preview is already visible, toggling **Fast preview** refreshes it at the selected size.
 - Hold **Space** to see the embedded RAF preview at the same zoom level and position. If a new automatic preview arrives while you hold Space, the app keeps it in memory. Release Space to see the latest available result.
 - The **Histogram** on the left shows the RGB distribution of the visible image and updates as you compare versions. In both **Cull** and **Develop**, hover over the photo to see a white dot on the histogram. It shows the brightness of the pixel under the pointer, with darker pixels on the left and brighter ones on the right. Below the histogram are the original photo's focal length, aperture, shutter speed, ISO, camera, lens, dimensions, and date. Click the arrow next to the heading to collapse or expand the panel. The app remembers its state.
-- **Auto preview** is off by default. Select the checkbox above the preview button to have the camera update the preview when you edit a photo or choose a recipe. When you edit a group, the camera generates a preview only for the current RAF. When you switch to another photo in the group, it opens with your edits already applied and the app requests its preview. Unedited photos show their embedded previews. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The app discards outdated results.
-- Click **Reset preview** above the photo to return to the embedded RAF preview while keeping your settings. Resetting the preview or switching photos prevents a pending result from appearing. Any USB transfer already in progress finishes normally. Turning off **Auto preview** stops automatic updates and leaves the last displayed result on screen.
+- **Auto preview** is off by default. Select the checkbox above the preview button to have the camera update the preview when you edit a photo or choose a recipe. When you edit a group, the camera generates a preview only for the current RAF. Other photos in the group open with your edits already applied. When you return to an edited RAF, the app requests a new preview only if the cache has no match. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The app discards outdated results.
+- Click **Reset preview** above the photo to remove both cached previews for the current RAF and return to the embedded preview while keeping your settings. Resetting the preview or switching photos prevents a pending result from appearing. Any USB transfer already in progress finishes normally. Turning off **Auto preview** stops automatic updates and leaves the last displayed result on screen.
+
+### Preview cache
+
+When you return to a RAF in **Develop**, Kadr RAW checks the source file, the development settings including EV, and the **Fast preview** setting. If they all match, the saved preview appears without another camera request. This works even after a restart, with **Auto preview** off or with the camera disconnected. If there is no match and **Auto preview** is off, the app shows the embedded RAF preview.
+
+For each RAF, Kadr RAW keeps the latest full-resolution preview and the latest fast preview separately in `data\preview-cache`. It stores uncropped JPEGs and applies the current crop on screen. The cache is for viewing only. Export always uses the camera to develop the RAF again.
+
+Click the gear icon in the upper-right corner. Under **Preview cache**, set **Disk space limit** to 1, 2, 5, 10 or 20 GB and click **Save**. The default is **2 GB**. When the cache exceeds its limit, Kadr RAW removes the least recently used previews first.
+
+**Cached JPEGs contain your photos and their EXIF metadata.** To remove all cached previews, wait for any USB transfer to finish, click **Clear cache…** in the same settings section and confirm. The current preview stays on screen. Your originals, photo adjustments, crops and exported JPEGs stay intact.
 
 ## Developing photos over USB
 
@@ -271,7 +283,8 @@ Files and folders appear in `data` as you use the app.
 - `edits` stores the adjustments for each edited RAF file, including EV and any link to a source. The app restores them when the full path, file size, and modification date match.
 - `crops` holds crop settings for individual RAF files.
 - `backups` holds camera bank backups. The default folder for exporting recipes is `exports`.
-- `proof` holds temporary preview JPEGs. The app deletes its copy after reading it successfully. Finished JPEGs go alongside the RAF files or in the folder you choose.
+- `proof` holds temporary preview JPEGs. The app deletes these temporary files after reading them.
+- `preview-cache` stores [saved previews](#preview-cache) and their EXIF metadata between sessions. Exported JPEGs go in a separate location alongside the RAF files or in the folder you choose.
 
 **Backups.** Close the app and copy `data` to a safe place. To share the app, distribute the installer or ZIP. Your working folder contains personal data.
 

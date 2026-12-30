@@ -27,6 +27,15 @@ namespace RawDesk
                 var panel=(StackPanel)dialog.Content;
                 var choice=panel.Children.OfType<ComboBox>().Single(b=>b.Name=="InterfaceLanguage");
                 Check(choice.IsEnabled && (string)choice.Items[1]=="English","Language unavailable");
+                var cache=(ComboBox)LogicalTreeHelper.FindLogicalNode(panel,"ProofCacheGB");
+                var clear=(Button)LogicalTreeHelper.FindLogicalNode(panel,"ClearProofCache");
+                Check(cache.Items.Count==5 && (string)cache.SelectedItem==L.F("{0} ГБ",shell.State.ProofCacheGB) &&
+                    clear.IsEnabled,"Preview cache controls");
+                if(L.Language=="ru" && shell.State.ProofCacheGB==2)
+                {
+                    TestSuite.CaptureDialog(dialog,"preview-cache-options");
+                    cache.SelectedIndex=2;
+                }
                 shown=true;
                 choice.SelectedIndex=index;
                 if(save) panel.Children.OfType<DockPanel>().Single().Children.OfType<Button>().Single(b=>b.Name=="SaveSettings")
@@ -63,7 +72,7 @@ namespace RawDesk
                 }
                 s=Open(new Workspace());
                 SelectLanguage(s,1,false);
-                Check(L.Language=="ru" && s.State.Language=="ru","Cancel switched language");
+                Check(L.Language=="ru" && s.State.Language=="ru" && s.State.ProofCacheGB==2,"Cancel changed settings");
                 SelectLanguage(s,1);
                 Check(s.Q<TextBlock>("Invite").Text=="Open a photo folder" && (string)s.Q<Button>("Start").Content=="Choose folder","Landing page");
                 Check(s.Q<TextBlock>("FolderTitle").Text=="FOLDERS" && (string)s.Q<Button>("Help").ToolTip=="Help and license · F1","Static XAML");
@@ -106,7 +115,8 @@ namespace RawDesk
                 Click(s,"CropCancel");
                 s.Win.Close();
                 s=Open(Store.LoadWorkspace());
-                Check(s.State.Language=="en" && s.Q<TextBlock>("FolderTitle").Text=="FOLDERS","Restart language");
+                Check(s.State.Language=="en" && s.State.ProofCacheGB==5 &&
+                    s.Q<TextBlock>("FolderTitle").Text=="FOLDERS","Restart language or cache size");
                 var saved=new FrameEdits().Read(edited);
                 Check(saved!=null && Store.Encode(saved.Settings)==before && Store.Encode(s.State.Camera)==camera &&
                     File.ReadAllBytes(edited.FilePath).SequenceEqual(original),"Saved frame edits, camera bank or RAF changed on restart");

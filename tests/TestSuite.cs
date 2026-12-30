@@ -292,6 +292,7 @@ namespace RawDesk
             FrameEditTests.Check();
             CorrectionMenuTests.Check();
             CorrectionSourceTests.Check();
+            ProofCacheTests.Run();
             ProofTests.Check();
             CullingTests.Run();
             SelectionTests.Run();

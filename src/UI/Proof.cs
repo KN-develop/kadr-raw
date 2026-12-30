@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Threading.Tasks;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace RawDesk
@@ -16,6 +17,19 @@ namespace RawDesk
             public int Revision;
         }
         ProofRun runningProof;
+        readonly ProofCache proofCache=new ProofCache(Store.Root);
+        readonly object proofDecode=new object();
+        volatile int proofRead;
+        bool readingProof,clearingProofCache;
+        sealed class ProofView
+        {
+            internal string Path;
+            internal BitmapSource Image;
+            internal int[][] Histogram;
+        }
+        // Most often the photographer steps back one frame. Keep at most two
+        // decoded proofs, including the current one. Older JPEGs stay on disk.
+        ProofView recentProof,previousProof;
         int proofRevision;
         bool proofFast;
         bool CurrentProof { get { return proof!=null && proofRevision==revision && proofFast==State.FastProof; } }
@@ -26,7 +40,7 @@ namespace RawDesk
             Click("Proof",delegate { RequestProof(false); });
             Click("ResetProof",delegate
             {
-                ClearProof();
+                ClearProof(forget:true);
                 RefreshImage();
                 if(zoom>0 && detail==null && local!=null) Detail();
             });
@@ -47,6 +61,7 @@ namespace RawDesk
 
         void SetProofSize(bool fast)
         {
+            CancelProofRead();
             State.FastProof=fast;
             Dirty();
             // Quality is a viewer preference. It must not edit a RAF or cancel a bank selection.
@@ -79,7 +94,7 @@ namespace RawDesk
         void QueueRestoredProof()
         {
             // Switching modes can retain a finished proof or a live transfer.
-            if(!State.AutoProof || CurrentProof || (runningProof!=null && !runningProof.Discard &&
+            if(readingProof || !State.AutoProof || CurrentProof || (runningProof!=null && !runningProof.Discard &&
                 runningProof.Revision==revision && runningProof.Fast==State.FastProof)) return;
             QueueProof();
         }
@@ -88,8 +103,14 @@ namespace RawDesk
             proofDelay.Stop();
             UpdateProofBadge();
         }
-        void ClearProof()
+        void ClearProof(bool forget=false)
         {
+            CancelProofRead();
+            if(forget && current!=null && current.IsRaf)
+            {
+                if(!proofCache.Forget(new[]{current})) Note(L.T("Не удалось удалить часть превью из кэша."));
+                recentProof=previousProof=null;
+            }
             if(runningProof!=null) runningProof.Discard=true;
             if(proof!=null) cropCache.Remove(proof);
             comparing=false; proof=null; proofHistogram=null;
@@ -97,7 +118,7 @@ namespace RawDesk
         }
         void UpdateProofBadge()
         {
-            bool pending=proofDelay.IsEnabled || (runningProof!=null && !runningProof.Discard);
+            bool pending=readingProof || proofDelay.IsEnabled || (runningProof!=null && !runningProof.Discard);
             Show("ResetProof",proof!=null || pending);
             if(current==null) return;
             string source=current.PreviewTitle;
@@ -112,13 +133,116 @@ namespace RawDesk
             if(local!=null && !local.Crop.IsEmpty) source=L.F("{0}   ·   Кадрировано",source);
             T("SourceText").Text=source+(fullscreen?"    /    "+current.Name:"");
         }
+        void CancelProofRead()
+        {
+            proofRead++;
+            readingProof=false;
+        }
+
+        static ProofView DecodeProof(string path)
+        {
+            var view=new ProofView { Image=Preview.Decode(path,0) };
+            try { view.Histogram=DisplayFrame.Histogram(view.Image); }
+            catch { } // An unavailable chart should not hide a valid proof.
+            return view;
+        }
+
+        void DisplayProof(ProofView view,string path,bool fast)
+        {
+            if(proof!=null) cropCache.Remove(proof);
+            if(path!=null)
+            {
+                view.Path=path;
+                if(recentProof!=null && recentProof.Path!=path) previousProof=recentProof;
+                recentProof=view;
+            }
+            proof=view.Image; proofHistogram=view.Histogram; proofRevision=revision; proofFast=fast;
+            // Wait for this RAF's own crop before showing an uncropped cache hit.
+            if(local!=null) RefreshImage();
+        }
+
+        string ProofPath(Frame frame,Recipe settings,bool fast)
+        {
+            // For an untouched RAF every field is inherited, even before its
+            // MakerNote arrives. A manual preview can be restored in that case too.
+            return proofCache.PathFor(frame,frameEdited?settings:new Recipe(),fast);
+        }
+
+        async void RestoreFrameProof()
+        {
+            if(readingProof || CurrentProof || (runningProof!=null && !runningProof.Discard)) return;
+            var frame=current;
+            bool fast=State.FastProof;
+            string path=ProofPath(frame,DevelopmentSettings(),fast);
+            if(proof==null && !clearingProofCache && proofCache.Available(frame,path))
+            {
+                proofDelay.Stop();
+                var view=recentProof!=null && recentProof.Path==path?recentProof:
+                    previousProof!=null && previousProof.Path==path?previousProof:null;
+                if(view==null)
+                {
+                    int request=++proofRead;
+                    readingProof=true;
+                    UpdateProofBadge();
+                    // Coalesce rapid navigation. Only one full JPEG is decoded at a time.
+                    view=await Task.Run(delegate
+                    {
+                        lock(proofDecode)
+                        {
+                            if(request!=proofRead) return null;
+                            try { return DecodeProof(path); }
+                            catch(Exception) { return null; }
+                        }
+                    });
+                    if(request!=proofRead) return;
+                    readingProof=false;
+                    if(!Win.IsVisible || current!=frame || !edit || fast!=State.FastProof)
+                    {
+                        UpdateProofBadge();
+                        return;
+                    }
+                    // A file can be replaced or evicted while WIC is decoding it.
+                    if(view!=null && (!proofCache.Available(frame,path) ||
+                        path!=ProofPath(frame,DevelopmentSettings(),fast))) view=null;
+                }
+                if(view!=null)
+                {
+                    proofCache.Touch(path);
+                    DisplayProof(view,path,fast);
+                    return;
+                }
+                UpdateProofBadge();
+            }
+            if(frameEdited) QueueRestoredProof();
+        }
+
+        long ProofCacheLimit { get { return State.ProofCacheGB*1024L*1024*1024; } }
+        async void TrimProofCache()
+        {
+            long limit=ProofCacheLimit;
+            if(!await Task.Run(()=>proofCache.Trim(limit))) Note(L.T("Не удалось удалить часть превью из кэша."));
+        }
+        async void ClearProofCache()
+        {
+            if(clearingProofCache) return;
+            clearingProofCache=true;
+            CancelProofRead();
+            recentProof=previousProof=null;
+            UpdateProofBadge();
+            bool cleared=await Task.Run(()=>proofCache.Trim(0));
+            clearingProofCache=false;
+            Note(cleared?L.T("Кэш превью очищен."):L.T("Не удалось удалить часть превью из кэша."));
+        }
+
         async void RequestProof(bool automatic)
         {
             if(busy || current==null || !edit || !current.IsRaf) return;
+            CancelProofRead();
             proofDelay.Stop();
             var frame=current;
             var recipe=DevelopmentSettings();
             var run=runningProof=new ProofRun { Automatic=automatic, Revision=revision, Fast=State.FastProof };
+            string cached=ProofPath(frame,recipe,run.Fast),temporary=null;
             Busy(true,false);
             UpdateProofBadge();
             B("Proof").Content=L.T("Обработка…");
@@ -131,24 +255,21 @@ namespace RawDesk
                 {
                     using(var camera=OpenCamera(automatic:automatic))
                     {
-                        string path=Develop.Render(camera,frame.FilePath,recipe,false,Path.Combine(Store.Root,"proof"),
+                        temporary=Develop.Render(camera,frame.FilePath,recipe,false,Path.Combine(Store.Root,"proof"),
                             progress.Report,(wanted,actual)=>limited=L.F("DR{0} → DR{1} по RAF",wanted,actual),fastPreview:run.Fast);
-                        try
-                        {
-                            var image=Preview.Decode(path,0);
-                            int[][] histogram=null;
-                            try { histogram=DisplayFrame.Histogram(image); }
-                            catch { } // An unavailable chart should not hide a valid proof.
-                            return new { Image=image, Histogram=histogram };
-                        }
-                        finally { File.Delete(path); }
+                        return DecodeProof(temporary);
                     }
                 });
                 if(run.Discard || current!=frame || run.Revision!=revision) return;
-                if(proof!=null) cropCache.Remove(proof);
-                proof=result.Image; proofHistogram=result.Histogram; proofRevision=run.Revision; proofFast=run.Fast;
-                RefreshImage();
+                bool saved=proofCache.Save(frame,cached,temporary);
+                if(saved) temporary=null;
+                DisplayProof(result,saved?cached:null,run.Fast);
                 if(limited!="") Note(limited);
+                if(saved)
+                {
+                    long limit=ProofCacheLimit;
+                    await Task.Run(()=>proofCache.Trim(limit,cached));
+                }
             }
             catch(OperationCanceledException) { SetUsbModel(null); }
             catch(Exception e)
@@ -158,6 +279,12 @@ namespace RawDesk
             }
             finally
             {
+                if(temporary!=null)
+                {
+                    try { File.Delete(temporary); }
+                    catch(IOException) { }
+                    catch(UnauthorizedAccessException) { }
+                }
                 runningProof=null;
                 B("Proof").Content=L.T("Предпросмотр");
                 var apply=stop?null:pendingBank;

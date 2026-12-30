@@ -275,7 +275,7 @@ namespace RawDesk
                 ScheduleSave();
             }
             revision++;
-            ClearProof();
+            ClearProof(forget:true);
             ReadFileSettings();
             Sync();
             RefreshImage();
@@ -300,7 +300,7 @@ namespace RawDesk
                 catch(Exception e) { Note(L.T("Не удалось восстановить настройки кадра. ")+e.Message); }
             }
             Sync();
-            if(frameEdited) QueueRestoredProof();
+            if(EditingFrame) RestoreFrameProof();
         }
         void RememberFrameSettings()
         {
@@ -354,6 +354,7 @@ namespace RawDesk
 
         void Edit()
         {
+            CancelProofRead();
             readingSettings=false;
             frameEdited=true;
             revision++;
