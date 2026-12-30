@@ -25,7 +25,7 @@
   "recipes": { "ru": "Своя библиотека рецептов", "en": "Your recipe library" },
   "recipesBody": { "ru": "Распределите рецепты по папкам, импортируйте профили FP1 и делитесь своими настройками в формате KADR.", "en": "Organize recipes in folders, import FP1 profiles and share your settings as KADR files." },
   "banks": { "ru": "Банки камеры C1–C7", "en": "Camera banks C1–C7" },
-  "banksBody": { "ru": "Запишите рецепт из библиотеки прямо в C1–C7. По USB можно также сравнить и перенести 14 пар сдвигов ББ одного банка или все 98 пар.", "en": "Write a library recipe directly to a camera bank (C1–C7). You can also compare and transfer 14 white balance shift pairs for one bank or all 98 pairs over USB." },
+  "banksBody": { "ru": "Запишите настройки кадра или рецепт из библиотеки прямо в C1–C7. По USB можно сравнить и перенести 14 пар сдвигов ББ одного банка или все 98 пар.", "en": "Write the current photo settings or a saved recipe directly to a camera bank (C1–C7). Compare and transfer 14 white balance shift pairs for one bank or all 98 pairs over USB." },
   "local": { "ru": "Работа без интернета", "en": "Works offline" },
   "localBody": { "ru": "При установке в Program Files настройки и рецепты хранятся в профиле Windows. В версии из ZIP папка data находится рядом с программой. Нажмите F1, чтобы узнать точный путь.", "en": "When installed in Program Files, the app keeps settings and recipes in your Windows profile. The portable ZIP keeps the data folder next to the app. Press F1 to see the path." },
   "model": { "ru": "Камера", "en": "Camera" },

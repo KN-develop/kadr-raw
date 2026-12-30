@@ -396,6 +396,7 @@ namespace RawDesk
             refreshBanks.IsEnabled=!busy;
             syncBalance.IsEnabled=!busy && State.Camera!=null && synced;
             saveCamera.IsEnabled=UsingBank && !busy && State.Camera!=null && synced;
+            UpdateFrameWrite();
             writePreset.IsEnabled=selectedPreset!=null && !busy;
             B("Connect").IsEnabled=!busy;
             if(!busy) T("Status").Text=edit?"JPEG Fine   ·   L 3:2   ·   sRGB     /     "+(current!=null && !current.IsRaf?L.T("Для проявки выберите RAF"):L.T("Камера FUJIFILM по USB")):

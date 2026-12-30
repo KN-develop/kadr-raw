@@ -196,6 +196,76 @@ namespace RawDesk
                 "full library write used or replaced the working bank");
         }
 
+        void DirectFrame()
+        {
+            var roll=Directory.CreateDirectory(Path.Combine(Store.Root,"roll")).FullName;
+            var jpeg=FujiMetadataTests.Sample(false).Concat(PreviewTests.Jpeg(0).Skip(2)).ToArray();
+            File.WriteAllBytes(Path.Combine(roll,"A.RAF"),PreviewTests.Raf(jpeg));
+            File.WriteAllBytes(Path.Combine(roll,"A.JPG"),PreviewTests.Jpeg(1));
+            camera.Values[5][0xD19D]=10;
+            OpenEditor();
+            var send=Find<Button>(editor,"WriteFrame");
+            Check(!send.IsVisible && !send.IsEnabled,"frame write available without a RAF");
+            var banks=Store.Encode(state.Banks);
+            shell.OpenFolder(roll,"A.RAF");
+            TestSuite.Wait(()=>send.IsVisible && send.IsEnabled && shell.Q<Image>("Picture").Source!=null,
+                "frame write did not become available after reading the RAF");
+            shell.SetPair(-5,7);
+            Check(shell.Active.Highlights==-2 && shell.DevelopmentSettings().Highlights==Recipe.Shot,
+                "expected unchanged highlights from RAF metadata");
+            var edited=Store.Encode(shell.Active);
+            TestSuite.Capture(shell,"frame-write-panel");
+            Drive(send,write=>
+            {
+                Check(Find<TextBlock>(write,"WriteSource").Text.Contains("A.RAF"),"missing source filename");
+                Check(Find<CheckBox>(write,"IncludeMatrix").IsChecked==false,"unexpected full WB write");
+                Find<ComboBox>(write,"WriteDestination").SelectedIndex=4;
+                Check(Find<TextBox>(write,"WriteName").Text=="Fifth","wrong destination name");
+                TestSuite.CaptureDialog(write,"frame-to-camera");
+                write.Close();
+            });
+            Check(camera.Reads>0 && camera.Writes.Count==0 && !Directory.Exists(Path.Combine(Store.Root,"backups")),
+                "cancelling the first frame write changed camera settings");
+            Drive(send,write=>
+            {
+                Find<ComboBox>(write,"WriteDestination").SelectedIndex=4;
+                Find<TextBox>(write,"WriteName").Text="My frame";
+                Click(Find<Button>(write,"CommitBank"));
+            });
+            Check(camera.Names[5]=="My frame" && state.Camera[4].Name=="My frame" &&
+                state.Camera[4].Highlights==-2 && state.Camera[4].Shadows==2 &&
+                state.Camera[4].Red==-5 && state.Camera[4].Blue==7 && camera.Pairs[5][2][0]==-3,
+                "frame write lost original settings, edited shifts or an inactive pair");
+            var backup=Store.Import(Directory.GetFiles(Path.Combine(Store.Root,"backups"),"*-C5.kadr").Single());
+            Check(backup.Name=="Fifth" && backup.Highlights==2,"wrong backup for frame write");
+            Check(state.Presets.Count==0 && !File.Exists(Store.Library) && Store.Encode(shell.Active)==edited &&
+                Store.Encode(state.Banks)==banks,"frame write created a recipe or changed local settings");
+
+            var other=Path.Combine(Store.Root,"other.kadr");
+            Store.Save(other,new PresetFile {Format="KADR/1",Preset=new Recipe {Name="Other",WB=4,Red=1}});
+            shell.ImportPresets(new[]{other});
+            Drive(send,write=>
+            {
+                Find<ComboBox>(write,"WriteDestination").SelectedIndex=5;
+                var full=Find<CheckBox>(write,"IncludeMatrix");
+                full.IsChecked=true; full.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                Click(Find<Button>(write,"CommitBank"));
+            },preview=>
+            {
+                Check(preview.Name=="MatrixPreview" && camera.Names[6]=="Sixth","missing frame comparison");
+                Click(Find<Button>(preview,"ConfirmTransfer"));
+            });
+            CheckBalance(6,shell.Active);
+            Check(camera.Names[6]=="Sixth" && Store.Encode(shell.Active)==edited && Store.Encode(state.Banks)==banks &&
+                state.Presets.Count==1 && state.Presets[0].Name=="Other","frame write used or changed the library");
+            shell.SelectCard(1,System.Windows.Input.ModifierKeys.None);
+            Check(!send.IsVisible && !send.IsEnabled,"frame write available on JPEG");
+            shell.SelectCard(0,System.Windows.Input.ModifierKeys.None);
+            TestSuite.Wait(()=>send.IsVisible && send.IsEnabled,"frame write unavailable on returning to RAF");
+            shell.Switch(1);
+            Check(!send.IsVisible && Find<Button>(editor,"SaveCamera").IsEnabled,"ambiguous bank and frame actions");
+        }
+
         void Exercise()
         {
             for(int n=1;n<=7;n++)
@@ -273,7 +343,11 @@ namespace RawDesk
                 Store.Root=dir.CreateSubdirectory("library").FullName;
                 test=new MatrixSyncUiTests();
                 test.DirectLibrary();
-                Console.WriteLine("WB sync UI OK: cancel, 98 pairs, quick refresh, working banks and direct library writes.");
+                test.shell.Win.Close();
+                Store.Root=dir.CreateSubdirectory("frame").FullName;
+                test=new MatrixSyncUiTests();
+                test.DirectFrame();
+                Console.WriteLine("WB sync UI OK: cancel, 98 pairs, quick refresh, working banks, library and current RAF writes.");
             }
             finally
             {

@@ -9,6 +9,7 @@ namespace RawDesk
 {
     internal sealed partial class Shell
     {
+        enum WriteSource { WorkingBank, Library, Frame }
         bool cameraChecked, synced;
         ComboBox cameraList;
         Button applyCamera, saveCamera, refreshBanks, syncBalance;
@@ -30,7 +31,7 @@ namespace RawDesk
             applyCamera=Btn(L.T("Применить на ПК"),ApplyFromBody,L.T("Перенести выбранный пресет камеры в одноимённый рабочий банк на ПК"));
             applyCamera.Padding=new Thickness(6,5,6,5);
             applyCamera.Name="ApplyCamera"; applyCamera.Margin=new Thickness(0,0,6,0); Dock(actions,applyCamera);
-            saveCamera=Btn(L.T("Записать банк…"),()=>SaveToBody(null),L.T("Записать настройки рабочего банка ПК в выбранный банк камеры"));
+            saveCamera=Btn(L.T("Записать банк…"),()=>SaveToBody(WriteSource.WorkingBank),L.T("Записать настройки рабочего банка ПК в выбранный банк камеры"));
             saveCamera.Name="SaveCamera"; actions.Children.Add(saveCamera);
             editor.Children.Add(actions);
             syncBalance=Btn(L.T("Синхронизация ББ…"),ChooseMatrices,L.T("Сравнить и перенести все 14 пар ББ одного банка или всех C1–C7"));
@@ -74,8 +75,7 @@ namespace RawDesk
             if(before!=Store.Encode(Active)) SettingsChanged(false);
         }
 
-        // A direct library write updates the camera list only, even when the
-        // destination has an unedited working copy currently open on the PC.
+        // Direct writes from a frame or the library leave the PC banks intact.
         void CacheCamera(Recipe[] values)
         {
             State.Camera=values.Select(MatrixSync.ActiveOnly).ToArray();
@@ -85,9 +85,9 @@ namespace RawDesk
 
         async void LoadCamera(bool silent)
         {
-            await ReadCamera(silent,libraryWrite:false);
+            await ReadCamera(silent,directWrite:false);
         }
-        async Task<bool> ReadCamera(bool silent,bool libraryWrite)
+        async Task<bool> ReadCamera(bool silent,bool directWrite)
         {
             if(busy) return false;
             cameraChecked=true;
@@ -98,9 +98,9 @@ namespace RawDesk
                 {
                     using(var c=OpenCamera(automatic:silent)) return CameraBanks.ReadAll(c);
                 });
-                if(libraryWrite) CacheCamera(values);
+                if(directWrite) CacheCamera(values);
                 else AcceptCamera(values);
-                if(!silent && !libraryWrite) Note(L.T("Прочитаны все семь банков камеры. Рабочие правки сохранены."));
+                if(!silent && !directWrite) Note(L.T("Прочитаны все семь банков камеры. Рабочие правки сохранены."));
                 return true;
             }
             catch(OperationCanceledException) { SetUsbModel(null); }
@@ -138,25 +138,40 @@ namespace RawDesk
                 (State.Camera!=null && State.Camera.Any(p=>p.Name==r.Name && Store.Encode(p)==data));
         }
 
-        async void SaveToBody(Recipe preset)
+        bool EditingFrame { get { return !UsingBank && current!=null && current.IsRaf; } }
+
+        void UpdateFrameWrite()
         {
-            bool fromLibrary=preset!=null;
-            if(busy || (!fromLibrary && !UsingBank)) return;
-            var draft=(preset??Active).Copy();
+            writeFrame.Visibility=EditingFrame?Visibility.Visible:Visibility.Collapsed;
+            writeFrame.IsEnabled=EditingFrame && !readingSettings && !busy;
+        }
+
+        async void SaveToBody(WriteSource origin)
+        {
+            if(busy || (origin==WriteSource.WorkingBank && !UsingBank) ||
+                (origin==WriteSource.Library && selectedPreset==null) ||
+                (origin==WriteSource.Frame && (!EditingFrame || readingSettings))) return;
+            // Snapshot the complete editor settings before USB access. DevelopmentSettings()
+            // would omit unchanged values that were read from the RAF.
+            bool direct=origin!=WriteSource.WorkingBank;
+            var frame=current;
+            var draft=(origin==WriteSource.Library?selectedPreset:Active).Copy();
             if(!synced || State.Camera==null)
             {
-                if(!fromLibrary || !await ReadCamera(silent:false,libraryWrite:true)) return;
+                if(!direct || !await ReadCamera(silent:false,directWrite:true)) return;
+                if(origin==WriteSource.Frame && (current!=frame || !EditingFrame)) return;
             }
             var p=new StackPanel{Margin=new Thickness(20)};
-            var w=Dialog(L.T("Запись пресета в камеру"),p,464);
+            var w=Dialog(L.T("Запись настроек в камеру"),p,464);
             w.Name="WriteBank";
-            var source=Text(fromLibrary?L.F("Рецепт   ·   {0}",draft.DisplayPath):
+            var source=Text(origin==WriteSource.Frame?L.F("Кадр   ·   {0}",frame.Name):
+                origin==WriteSource.Library?L.F("Рецепт   ·   {0}",draft.DisplayPath):
                 L.F("Записать настройки из рабочего C{0}",State.Active+1),16);
-            source.Name="WriteSource"; source.ToolTip=source.Text;
+            source.Name="WriteSource"; source.ToolTip=origin==WriteSource.Frame?frame.FilePath:source.Text;
             p.Children.Add(source);
-            if(fromLibrary)
+            if(direct)
             {
-                var summary=Text(PresetSummary(draft),13,Muted);
+                var summary=Text(PresetSummary(draft,forCamera:true),13,Muted);
                 summary.Margin=new Thickness(0,5,0,0); summary.TextWrapping=TextWrapping.Wrap;
                 p.Children.Add(summary);
             }
@@ -164,8 +179,9 @@ namespace RawDesk
             foreach(var item in BankNames()) slot.Items.Add(item);
             slot.SelectedIndex=cameraList.SelectedIndex<0 ? State.Active : cameraList.SelectedIndex;
             var field=Field(L.T("Куда записать"),slot,127); field.Margin=new Thickness(0,14,0,5); p.Children.Add(field);
-            // A library name may use Cyrillic or exceed the camera's 25-character limit.
-            bool useBankName=draft.Name==Recipe.DefaultName || (fromLibrary && !CameraBanks.ValidName(draft.Name));
+            // A frame has no bank name of its own. Library names may exceed camera limits.
+            bool useBankName=origin==WriteSource.Frame || draft.Name==Recipe.DefaultName ||
+                (origin==WriteSource.Library && !CameraBanks.ValidName(draft.Name));
             Func<string> bankName=delegate
             {
                 string currentName=State.Camera[slot.SelectedIndex].Name;
@@ -192,7 +208,7 @@ namespace RawDesk
                 try
                 {
                     CameraBanks.ValidateName(name.Text.Trim());
-                    validation.Text=fromLibrary && useBankName?L.T("Имя рецепта не подходит для камеры. Оставьте имя банка или введите своё."):
+                    validation.Text=origin==WriteSource.Library && useBankName?L.T("Имя рецепта не подходит для камеры. Оставьте имя банка или введите своё."):
                         L.T("Имя до 25 символов. Латиница, цифры и знаки.");
                     commit.IsEnabled=slot.SelectedIndex>=0;
                 }
@@ -213,7 +229,7 @@ namespace RawDesk
             if(w.ShowDialog()!=true) return;
             int n=slot.SelectedIndex;
             draft.Name=name.Text.Trim();
-            if(full.IsChecked==true) { await CompareMatrices(new[]{n},draft,fromLibrary); return; }
+            if(full.IsChecked==true) { await CompareMatrices(new[]{n},draft,origin); return; }
             var previous=State.Camera[n].Copy();
             string backup=Path.Combine(Store.Root,"backups",DateTime.Now.ToString("yyyyMMdd-HHmmss-fff")+"-C"+(n+1)+".kadr");
             Busy(true,false); Activity(L.F("Запись и проверка C{0}…",n+1));
@@ -225,7 +241,7 @@ namespace RawDesk
                     using(var c=OpenCamera(writingBank:true)) return CameraBanks.Save(c,n+1,draft,previous);
                 });
                 var all=State.Camera.Select(x=>x.Copy()).ToArray(); all[n]=savedBank;
-                if(fromLibrary) CacheCamera(all);
+                if(direct) CacheCamera(all);
                 else AcceptCamera(all);
                 cameraList.SelectedIndex=n;
                 if(Flush()) Note(L.F("Камера подтвердила C{0}   ·   {1}",n+1,savedBank.Name));

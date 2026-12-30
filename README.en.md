@@ -1,4 +1,4 @@
-# Kadr RAW 0.9.3 · Windows x64
+# Kadr RAW 0.9.4 · Windows x64
 
 **Made by photographers, for photographers.**
 
@@ -108,6 +108,8 @@ After moving a file, the app tells you where it went. In the Windows Recycle Bin
 In **Develop**, the app automatically saves the latest settings for each RAF file, including manual edits, a loaded recipe, or settings from a selected PC bank (C1–C7). They return as soon as you reopen the photo, even after restarting the app. Click **Save as…** if you want to add the recipe to your library.
 
 Switching photos clears the bank selection. Each RAF file keeps its own copy of the settings. Changing the bank or recipe on another photo leaves the first photo’s edits intact.
+
+To send settings from the open RAF directly to your camera, click **Write photo settings to camera…** above **My recipes**. Check the filename, choose a bank (C1–C7), and click **Write to C… and verify**. You can keep the bank’s name or edit it before writing. The app sends supported settings from the file along with your edits. Your recipe library and PC banks stay unchanged. When editing a PC bank, use **Write PC bank…** instead.
 
 Click **Restore settings from file** to clear the saved edits for the current RAF file. For photos without edits, the app reads the settings from the file’s metadata. Missing or unrecognized settings default to **As shot**. Exposure compensation for development starts at 0 EV because the RAW file already reflects the exposure used when shooting.
 

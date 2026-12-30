@@ -75,11 +75,11 @@ namespace RawDesk
             return choice;
         }
 
-        static string PresetSummary(Recipe recipe)
+        static string PresetSummary(Recipe recipe,bool forCamera=false)
         {
             if(recipe==null) return "";
-            string film=recipe.Film==Recipe.Shot ? L.T("Плёнка из RAF") : Recipe.FilmNames[recipe.Film-1];
-            if(recipe.WB==Recipe.Shot) return L.F("{0}   ·   ББ из RAF",film);
+            string film=recipe.Film==Recipe.Shot ? (forCamera?L.T("Плёнка банка"):L.T("Плёнка из RAF")) : Recipe.FilmNames[recipe.Film-1];
+            if(recipe.WB==Recipe.Shot) return forCamera?L.F("{0}   ·   ББ банка",film):L.F("{0}   ·   ББ из RAF",film);
             string wb=recipe.WB==0x8007 ? recipe.Kelvin+" K" : Recipe.ModeNames[Array.IndexOf(Recipe.Modes,recipe.WB)];
             return film+"   ·   "+wb+"   ·   R "+Signed(recipe.Red)+"   B "+Signed(recipe.Blue);
         }
@@ -152,7 +152,7 @@ namespace RawDesk
             w.ContentRendered+=delegate {filter();search.Focus();};
             if(w.ShowDialog()!=true || target==null) return;
             RefreshSaved(target);
-            if(write) SaveToBody(target);
+            if(write) SaveToBody(WriteSource.Library);
             else if(apply) LoadNamed();
         }
 

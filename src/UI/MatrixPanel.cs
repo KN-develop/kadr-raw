@@ -76,7 +76,7 @@ namespace RawDesk
         }
 
         // null cancels the comparison, false imports to the PC, true writes to USB.
-        bool? PreviewMatrices(MatrixSync[] banks,bool includeSettings,int source,bool fromLibrary)
+        bool? PreviewMatrices(MatrixSync[] banks,bool includeSettings,int source,string directSource)
         {
             var root=new DockPanel {Margin=new Thickness(18)};
             var dialog=Dialog(L.T("Сравнение баланса белого"),root,688);
@@ -110,7 +110,7 @@ namespace RawDesk
                 captions.Children.Clear(); rows.Children.Clear(); scroll.ScrollToTop();
                 var local=bank.Local; var body=bank.Body;
                 int localNumber=includeSettings?source+1:bank.Number;
-                var sourceLabel=fromLibrary?L.T("Мои рецепты"):L.F("ПК   ·   C{0}",localNumber);
+                var sourceLabel=directSource??L.F("ПК   ·   C{0}",localNumber);
                 captions.Children.Add(ComparisonRow(L.T("Режим ББ"),sourceLabel,L.F("Камера   ·   C{0}",bank.Number),true));
                 rows.Children.Add(ComparisonRow(L.T("Имя банка"),local.DisplayName,body.Name,!includeSettings));
                 rows.Children.Add(ComparisonRow(L.T("Активный режим"),ModeText(local.WB),ModeText(body.WB)));
@@ -182,12 +182,13 @@ namespace RawDesk
             return dialog.ShowDialog()==true?write:null;
         }
 
-        async Task CompareMatrices(int[] indices,Recipe fullRecipe,bool fromLibrary=false)
+        async Task CompareMatrices(int[] indices,Recipe fullRecipe,WriteSource origin=WriteSource.WorkingBank)
         {
             if(busy || !synced || State.Camera==null) return;
             int selected=cameraList.SelectedIndex;
             bool includeSettings=fullRecipe!=null;
             int source=State.Active;
+            string directSource=origin==WriteSource.Frame?current.Name:origin==WriteSource.Library?L.T("Мои рецепты"):null;
             var locals=indices.Select(i=>(fullRecipe??State.Banks[i]).Copy()).ToArray();
             var expected=indices.Select(i=>State.Camera[i].Copy()).ToArray();
             var stopCaption=B("Stop").Content;
@@ -212,7 +213,7 @@ namespace RawDesk
                     }
                 });
                 if(stop) { Note(L.T("Остановлено")); return; }
-                var direction=PreviewMatrices(banks,includeSettings,source,fromLibrary);
+                var direction=PreviewMatrices(banks,includeSettings,source,directSource);
                 if(!direction.HasValue) return;
                 if(!direction.Value)
                 {
@@ -242,7 +243,7 @@ namespace RawDesk
                 var all=State.Camera.Select(r=>r.Copy()).ToArray();
                 for(int i=0;i<indices.Length;i++)
                     all[indices[i]]=saved[i];
-                if(fromLibrary) CacheCamera(all);
+                if(origin!=WriteSource.WorkingBank) CacheCamera(all);
                 else AcceptCamera(all);
                 cameraList.SelectedIndex=indices.Length==1?indices[0]:selected;
                 if(Flush()) Note(L.F("Камера подтвердила {0} пар ББ.",banks.Length*Recipe.Modes.Length));

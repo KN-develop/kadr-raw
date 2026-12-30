@@ -28,7 +28,7 @@ namespace RawDesk
         readonly List<Button> slots=new List<Button>();
         readonly List<Action> sync=new List<Action>();
         Recipe selectedPreset;
-        Button browsePresets,writePreset;
+        Button browsePresets,writePreset,writeFrame;
         TextBlock presetName, presetFolder, emptyLibrary;
         DockPanel presetRow;
         TextBlock bankTitle,bankHint,wbCount;
@@ -136,6 +136,12 @@ namespace RawDesk
             editor.Children.Add(tabs);
             bankTitle=Text("",14); bankTitle.FontWeight=FontWeights.SemiBold; bankTitle.Margin=new Thickness(1,8,0,8);
             editor.Children.Add(bankTitle);
+            writeFrame=Btn(L.T("Записать настройки кадра в камеру…"),()=>SaveToBody(WriteSource.Frame),
+                L.T("Записать текущие настройки RAF в C1–C7 без сохранения рецепта"));
+            writeFrame.Name="WriteFrame";
+            writeFrame.Padding=new Thickness(4,5,4,5);
+            writeFrame.Margin=new Thickness(0,0,0,9);
+            editor.Children.Add(writeFrame);
             var localTitle=Text(L.T("МОИ РЕЦЕПТЫ"),11,Muted);
             localTitle.FontWeight=FontWeights.Bold; localTitle.Margin=new Thickness(0,3,0,5);
             editor.Children.Add(localTitle);
@@ -157,10 +163,8 @@ namespace RawDesk
             labels.Children.Add(presetFolder); labels.Children.Add(presetName);
             caption.Children.Add(labels); browsePresets.Content=caption;
             presetRow.Children.Add(browsePresets); editor.Children.Add(presetRow);
-            writePreset=Btn(L.T("Записать в камеру…"),delegate
-            {
-                if(selectedPreset!=null) SaveToBody(selectedPreset);
-            },L.T("Записать выбранный рецепт прямо в один из банков C1–C7"));
+            writePreset=Btn(L.T("Записать в камеру…"),()=>SaveToBody(WriteSource.Library),
+                L.T("Записать выбранный рецепт прямо в один из банков C1–C7"));
             writePreset.Name="WritePreset";
             writePreset.Margin=new Thickness(0,7,0,0);
             editor.Children.Add(writePreset);
@@ -320,6 +324,7 @@ namespace RawDesk
         }
         void Titles()
         {
+            UpdateFrameWrite();
             if(UsingBank)
             {
                 bool same=IsSaved(Active);
