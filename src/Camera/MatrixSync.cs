@@ -41,6 +41,13 @@ namespace RawDesk
             return result;
         }
 
+        internal static bool MatchesQuick(Recipe full,Recipe quick)
+        {
+            var visible=ActiveOnly(full);
+            if(quick.HiddenKelvin) visible.Kelvin=quick.Kelvin;
+            return visible.Name==quick.Name && visible.SameAdjustments(quick);
+        }
+
         internal int DifferentPairs
         {
             get { return Local.Shifts.Count(p=>p.R!=Body.Pair(p.Mode).R || p.B!=Body.Pair(p.Mode).B); }

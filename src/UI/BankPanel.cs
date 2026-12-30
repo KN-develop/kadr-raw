@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace RawDesk
 {
@@ -11,6 +12,9 @@ namespace RawDesk
     {
         enum WriteSource { Library, Frame }
         bool cameraChecked, synced, selectingBank;
+        // A refresh invalidates the live scan, even if the visible pair still matches.
+        readonly bool[] scanned=new bool[7];
+        Action pendingBank;
         ComboBox cameraList;
         Button refreshBanks, syncBalance;
         TextBlock bankSource;
@@ -26,10 +30,21 @@ namespace RawDesk
             refreshBanks.FontSize=16;refreshBanks.Padding=new Thickness(8,1,8,2);refreshBanks.Margin=new Thickness(5,0,0,0);
             Dock(row,refreshBanks,System.Windows.Controls.Dock.Right);
             cameraList=Combo(); cameraList.Name="CameraList"; row.Children.Add(cameraList);
-            cameraList.ToolTip=L.T("Выберите банк, чтобы применить его настройки к текущему RAF");
+            cameraList.ToolTip=L.T("Применить банк со всеми 14 парами ББ. При чтении камера временно переключит режимы ББ. Не отсоединяйте USB.");
             cameraList.SelectionChanged+=delegate
             {
                 if(!selectingBank && cameraList.SelectedIndex>=0) ApplyCameraBank(cameraList.SelectedIndex);
+            };
+            // Re-selecting a highlighted bank from an older edit does not raise SelectionChanged.
+            cameraList.PreviewMouseLeftButtonDown+=delegate(object sender,MouseButtonEventArgs e)
+            {
+                if(!cameraList.IsDropDownOpen || selectingBank || cameraList.SelectedIndex<0) return;
+                var item=ItemsControl.ContainerFromElement(cameraList,e.OriginalSource as DependencyObject) as ComboBoxItem;
+                if(item==null || !item.IsSelected) return;
+                int index=cameraList.SelectedIndex;
+                e.Handled=true;
+                cameraList.IsDropDownOpen=false;
+                ApplyCameraBank(index);
             };
             editor.Children.Add(row);
             syncBalance=Btn(L.T("Синхронизация ББ…"),ChooseMatrices,L.T("Сравнить и перенести все 14 пар ББ одного банка или всех C1–C7"));
@@ -60,11 +75,46 @@ namespace RawDesk
         }
 
         // A USB refresh updates the choices only. It never applies a recipe.
-        internal void AcceptCamera(Recipe[] values)
+        internal void AcceptCamera(Recipe[] values,bool quick=false)
         {
-            State.Camera=values.Select(MatrixSync.ActiveOnly).ToArray();
+            string source=approvedCamera==null?null:Store.KeyHash(approvedCamera);
+            bool sameBody=source!=null && State.CameraSource==source && State.Camera!=null;
+            var next=new Recipe[values.Length];
+            for(int i=0;i<values.Length;i++)
+            {
+                bool keep=quick && sameBody && State.CameraMatrices[i] && MatrixSync.MatchesQuick(State.Camera[i],values[i]);
+                next[i]=keep?State.Camera[i]:values[i].Copy();
+                State.CameraMatrices[i]=!quick || keep;
+                scanned[i]=!quick;
+            }
+            State.Camera=next;
+            State.CameraSource=source;
             synced=true;
             RefreshCamera(); Titles(); Dirty();
+        }
+
+        void CacheFullBank(int index,Recipe snapshot)
+        {
+            State.Camera[index]=snapshot.Copy();
+            scanned[index]=State.CameraMatrices[index]=true;
+        }
+
+        void CacheQuickWrite(int index,Recipe saved)
+        {
+            // A one-pair write leaves the other thirteen modes alone. Keep any
+            // known values for offline use, then recheck on the next USB selection.
+            var result=saved.Copy();
+            if(State.CameraMatrices[index])
+            {
+                var previous=State.Camera[index];
+                result.Shifts=previous.Copy().Shifts;
+                result.Red=saved.Red;
+                result.Blue=saved.Blue;
+                if(saved.HiddenKelvin) result.Kelvin=previous.Kelvin;
+                result.HiddenKelvin=false;
+            }
+            State.Camera[index]=result;
+            scanned[index]=false;
         }
 
         async void LoadCamera(bool silent)
@@ -82,7 +132,7 @@ namespace RawDesk
                 {
                     using(var c=OpenCamera(automatic:silent)) return CameraBanks.ReadAll(c);
                 });
-                AcceptCamera(values);
+                AcceptCamera(values,quick:true);
                 return true;
             }
             catch(OperationCanceledException) { SetUsbModel(null); }
@@ -96,10 +146,59 @@ namespace RawDesk
             return false;
         }
 
-        internal void ApplyCameraBank(int n)
+        internal async void ApplyCameraBank(int n)
         {
             if(!EditingFrame || (busy && runningProof==null) || State.Camera==null || n<0 || n>=State.Camera.Length) return;
-            ApplyRecipe(State.Camera[n],n+1);
+            pendingBank=null;
+            if(!synced || scanned[n])
+            {
+                if(State.CameraMatrices[n]) ApplyRecipe(State.Camera[n],n+1);
+                else
+                {
+                    ShowCameraSource(ActiveCameraBank);
+                    Note(L.F("Для C{0} ещё нет полной матрицы ББ. Подключите камеру и нажмите ↻.",n+1));
+                }
+                return;
+            }
+
+            var frame=current;
+            int request=revision;
+            string preset=framePresetId;
+            if(runningProof!=null)
+            {
+                // Never overlap two WPD sessions. The last choice wins during a preview.
+                runningProof.Discard=true;
+                pendingBank=delegate
+                {
+                    if(EditingFrame && current==frame && request==revision && preset==framePresetId) ApplyCameraBank(n);
+                    else ShowCameraSource(ActiveCameraBank);
+                };
+                return;
+            }
+            var expected=MatrixSync.ActiveOnly(State.Camera[n]);
+            Busy(true,false);
+            Activity(L.F("Чтение 14 пар ББ из C{0}… Не отсоединяйте USB.",n+1));
+            try
+            {
+                var full=await Task.Run(delegate
+                {
+                    // This explicit selection temporarily changes the bank's WB selector.
+                    using(var c=OpenCamera(writingBank:true)) return CameraBanks.ReadMatrix(c,n+1,expected);
+                });
+                CacheFullBank(n,full);
+                Dirty();
+                if(!stop && EditingFrame && current==frame && request==revision && preset==framePresetId)
+                    ApplyRecipe(full,n+1);
+            }
+            catch(OperationCanceledException) { SetUsbModel(null); }
+            catch(Exception e)
+            {
+                synced=false;
+                SetUsbModel(null);
+                RefreshCamera();
+                Error(L.F("Не удалось применить C{0}. Настройки кадра не изменились. Обновите банки кнопкой ↻.\n{1}",n+1,e.Message));
+            }
+            finally { Busy(false,false); Titles(); }
         }
         // Reflect the applied source without treating a refresh as a new user choice.
         void ShowCameraSource(int bank)
@@ -257,10 +356,10 @@ namespace RawDesk
                 Store.Save(backup,new PresetFile{Format="KADR/1",Preset=previous});
                 var savedBank=await Task.Run(delegate
                 {
-                    using(var c=OpenCamera(writingBank:true)) return CameraBanks.Save(c,n+1,draft,previous);
+                    using(var c=OpenCamera(writingBank:true)) return CameraBanks.Save(c,n+1,draft,MatrixSync.ActiveOnly(previous));
                 });
-                var all=State.Camera.Select(x=>x.Copy()).ToArray(); all[n]=savedBank;
-                AcceptCamera(all);
+                CacheQuickWrite(n,savedBank);
+                RefreshCamera(); Titles(); Dirty();
                 if(Flush()) Note(L.F("Камера подтвердила C{0}   ·   {1}",n+1,savedBank.Name));
             }
             catch(OperationCanceledException) { SetUsbModel(null); }

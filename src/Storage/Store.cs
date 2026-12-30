@@ -40,7 +40,10 @@ namespace RawDesk
 
         internal static string PathKey(string path)
         {
-            string key = Path.GetFullPath(path).TrimEnd('\\').ToUpperInvariant();
+            return KeyHash(Path.GetFullPath(path).TrimEnd('\\').ToUpperInvariant());
+        }
+        internal static string KeyHash(string key)
+        {
             using (var h = System.Security.Cryptography.SHA256.Create())
                 return BitConverter.ToString(h.ComputeHash(Encoding.UTF8.GetBytes(key))).Replace("-","");
         }

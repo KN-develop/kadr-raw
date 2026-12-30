@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
 
@@ -11,7 +12,7 @@ namespace RawDesk
     internal sealed class MatrixSyncUiTests
     {
         readonly CameraBankTests.Mock camera=new CameraBankTests.Mock();
-        readonly Workspace state=new Workspace();
+        Workspace state=new Workspace();
         Shell shell;
         StackPanel editor;
         Button connect;
@@ -111,6 +112,35 @@ namespace RawDesk
                 var expected=camera.Pairs[number][mode];
                 Check(shift.R==expected[0] && shift.B==expected[1],"C"+number+" WB "+mode);
             }
+        }
+
+        void SelectBank(int number)
+        {
+            var list=Find<ComboBox>(editor,"CameraList");
+            Check(list.IsEnabled && list.SelectedIndex!=number-1,"cannot select C"+number);
+            list.SelectedIndex=number-1;
+            TestSuite.Wait(()=>connect.IsEnabled,"USB busy after selecting C"+number);
+            Check(shell.ActiveCameraBank==number && list.SelectedIndex==number-1 && camera.Selected==4,
+                "wrong bank link or USB address after selecting C"+number);
+            CheckBalance(number,shell.Active);
+            CheckBalance(number,state.Camera[number-1]);
+        }
+
+        void SelectHighlightedBank(int number)
+        {
+            var list=Find<ComboBox>(editor,"CameraList");
+            Check(list.SelectedIndex==number-1,"quick refresh lost the bank highlight");
+            list.IsDropDownOpen=true;
+            list.UpdateLayout();
+            TestSuite.Pump(50);
+            var item=(ComboBoxItem)list.ItemContainerGenerator.ContainerFromIndex(number-1);
+            Check(item!=null && item.IsSelected,"missing highlighted bank");
+            item.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice,Environment.TickCount,MouseButton.Left)
+                {RoutedEvent=Mouse.PreviewMouseDownEvent});
+            TestSuite.Wait(()=>connect.IsEnabled,"busy after re-selecting C"+number);
+            Check(!list.IsDropDownOpen && shell.ActiveCameraBank==number && camera.Selected==4,
+                "re-selecting the same bank lost its link");
+            CheckBalance(number,shell.Active);
         }
 
         void OpenEditor()
@@ -268,17 +298,102 @@ namespace RawDesk
             shell.SelectCard(0,System.Windows.Input.ModifierKeys.None);
             TestSuite.Wait(()=>send.IsVisible && send.IsEnabled,"frame write unavailable on returning to RAF");
             Click(Find<Button>(editor,"ResetFrame"));
-            var cameraList=Find<ComboBox>(editor,"CameraList");
-            var writes=camera.Writes.Count;
-            cameraList.SelectedIndex=2;
+            camera.Writes.Clear();
+            SelectBank(3);
             Check(send.IsVisible && shell.Active.Name=="Third" && shell.Active!=state.Camera[2] &&
-                shell.Active.Red==state.Camera[2].Red && shell.Active.Blue==state.Camera[2].Blue &&
-                Store.Encode(state.Banks)==banks && camera.Writes.Count==writes,"camera to RAF used an intermediate bank");
+                Store.Encode(state.Banks)==banks && camera.Writes.All(code=>code==0xD199),
+                "camera to RAF changed the PC copies or wrote bank values");
             TestSuite.Capture(shell,"camera-to-frame");
             Click(Find<Button>(editor,"ResetFrame"));
             Check(Find<TextBlock>(editor,"FrameRecipe").Text.Contains("Оригинал") &&
                 shell.Active.Name==Recipe.DefaultName,"reset retained camera recipe");
             TestSuite.Capture(shell,"original-frame");
+        }
+
+        void BankMatrixToFrame()
+        {
+            var roll=Directory.CreateDirectory(Path.Combine(Store.Root,"matrix-roll")).FullName;
+            var raf=PreviewTests.Raf(PreviewTests.Jpeg(1));
+            File.WriteAllBytes(Path.Combine(roll,"A.RAF"),raf);
+            File.WriteAllBytes(Path.Combine(roll,"B.RAF"),raf);
+            shell.OpenFolder(roll,"A.RAF");
+            var send=Find<Button>(editor,"WriteFrame");
+            TestSuite.Wait(()=>state.Folder==roll && send.IsEnabled && shell.Q<Image>("Picture").Source!=null,
+                "missing RAF for C7");
+            camera.HideInactiveKelvin=true;
+            camera.Values[7][0xD19C]=6230;
+            for(int i=0;i<Recipe.Modes.Length;i++) camera.Pairs[7][Recipe.Modes[i]]=new[]{i-8,8-i};
+            var banks=Store.Encode(state.Banks);
+            Refresh();
+            var wrongBank=false;
+            camera.BeforeScalarWrite=(code,value)=> { if(camera.Selected!=7) wrongBank=true; };
+            shell.Active.Exposure=-2;
+            // Simulate an existing 0.9.5 frame linked to the active pair only.
+            shell.ApplyRecipe(state.Camera[6],7);
+            Check(shell.Active.Pair(2).R==0,"a quick read already populated an inactive pair");
+            SelectHighlightedBank(7);
+            Check(shell.Active.Exposure==-2 && shell.Active.WB==4 && shell.Active.Kelvin==6230 &&
+                shell.Active.Name=="Seventh" && !wrongBank && Store.Encode(state.Banks)==banks &&
+                camera.Writes.Count>0 && camera.Writes.All(code=>code==0xD199),
+                "C7 selection lost EV, changed WB mode, or touched other bank settings");
+            var reset=Find<Button>(editor,"ResetFrame");
+            Click(reset);
+            int reads=camera.Reads;
+            SelectBank(7);
+            Check(camera.Reads==reads,"reapplying C7 rescanned a complete matrix");
+
+            // Only an inactive shift changes on the camera. A quick refresh must
+            // leave the previous RAF intact and request a new scan on selection.
+            camera.Pairs[7][2][0]=6;
+            Refresh();
+            Check(shell.Active.Pair(2).R==-8,"quick refresh changed the active correction");
+            SelectHighlightedBank(7);
+            Check(shell.Active.Pair(2).R==6 && !wrongBank && camera.Writes.Count>0 &&
+                camera.Writes.All(code=>code==0xD199),"stale matrix after refreshing C7");
+            camera.BeforeScalarWrite=null;
+
+            // The one-pair writer must compare against the quick view of the
+            // fully cached bank, preserving the other thirteen pairs.
+            shell.SetPair(-8,9);
+            Drive(send,write=>
+            {
+                Find<ComboBox>(write,"WriteDestination").SelectedIndex=6;
+                Click(Find<Button>(write,"CommitBank"));
+            });
+            Check(camera.Pairs[7][4][0]==-8 && camera.Pairs[7][4][1]==9 && camera.Pairs[7][2][0]==6,
+                "quick write after full C7 selection lost the active or inactive pair");
+            CheckBalance(7,state.Camera[6]);
+            Check(state.CameraMatrices[6] && shell.ActiveCameraBank==7,"quick write dropped the cached C7 matrix or link");
+            Click(reset);
+            SelectBank(7);
+
+            // The USB reply belongs to A. Moving to B before it completes must
+            // never assign A's selected bank to B.
+            Refresh();
+            Find<ComboBox>(editor,"CameraList").SelectedIndex=1;
+            shell.SelectCard(1,System.Windows.Input.ModifierKeys.None);
+            TestSuite.Wait(()=>connect.IsEnabled && send.IsEnabled && state.LastFile=="B.RAF",
+                "changing RAF during a bank scan failed");
+            Check(shell.ActiveCameraBank==0 && shell.Active.Name==Recipe.DefaultName &&
+                camera.Selected==4 && Store.Encode(state.Banks)==banks,"late bank selection changed another RAF");
+
+            shell.Win.Close();
+            state=Store.LoadWorkspace();
+            OpenEditor();
+            shell.OpenFolder(roll,"B.RAF");
+            TestSuite.Wait(()=>state.LastFile=="B.RAF" && shell.Q<Image>("Picture").Source!=null,"missing offline RAF");
+            int beforeOffline=camera.Reads;
+            SelectBank(7);
+            Check(shell.Active.Kelvin==6230 && shell.Active.Pair(2).R==6,"offline matrix lost after restart");
+            var offline=Store.Encode(shell.Active);
+            Find<ComboBox>(editor,"CameraList").SelectedIndex=0;
+            Check(camera.Reads==beforeOffline && Store.Encode(shell.Active)==offline && shell.ActiveCameraBank==7 &&
+                Find<ComboBox>(editor,"CameraList").SelectedIndex==6,"incomplete offline bank replaced the frame");
+
+            camera.DeviceId="another-body";
+            Refresh();
+            Check(!state.CameraMatrices.Any(x=>x) && Store.Encode(shell.Active)==offline,
+                "carried another camera's inactive shifts across devices or changed the photo");
         }
 
         void Exercise()
@@ -373,7 +488,8 @@ namespace RawDesk
                 Store.Root=dir.CreateSubdirectory("frame").FullName;
                 test=new MatrixSyncUiTests();
                 test.DirectFrame();
-                Console.WriteLine("WB sync UI OK: cancel, 98 pairs, local copies, camera to frame, library and current RAF writes.");
+                test.BankMatrixToFrame();
+                Console.WriteLine("WB sync UI OK: cancel, 98 pairs, full C7 matrix, refresh, navigation, library and current RAF writes.");
             }
             finally
             {

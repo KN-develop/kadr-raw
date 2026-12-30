@@ -61,9 +61,11 @@ namespace RawDesk
         private enum Fault { None, Malformed, Duplicate, Reserved, Multiple, BadInfo, BadLength, BadPhoto,
             ProfileMismatch, Refused, Changed, TriggerError, SaveError }
 
-        internal static IPtp ProofCamera(byte[] source, byte[] output, string folder, Action<byte[]> profileWritten)
+        internal static IPtp ProofCamera(byte[] source, byte[] output, string folder, Action<byte[]> profileWritten,
+            bool fastPreview=false)
         {
-            return new Camera { Source=source, Output=output, DirectoryPath=folder, ProfileWritten=profileWritten };
+            return new Camera { Source=source, Output=output, DirectoryPath=folder, ProfileWritten=profileWritten,
+                FastPreview=fastPreview };
         }
 
         internal static IPtp ExportCamera(byte[] source, string folder, Action<byte[]> profileWritten=null,
@@ -83,6 +85,7 @@ namespace RawDesk
             public Action<string,byte[]> Saved;
             private string[] before;
             public string DirectoryPath;
+            public bool FastPreview;
             public Fault Error;
             public int Starts, Deletes, Uploads, Downloads;
             private int infoReads, polls, profileReads;
@@ -115,7 +118,8 @@ namespace RawDesk
                 {
                     Check(op == 0x1016 && args.Single() == 0xD183 && polls == 1 && profileReads == 2,
                         "trigger after verification and baseline");
-                    Check(++Starts == 1 && data.SequenceEqual(new byte[] { 1, 0 }), "expected full-resolution trigger");
+                    Check(++Starts == 1 && data.Length == 2 && BitConverter.ToUInt16(data,0) == (FastPreview ? 0 : 1),
+                        FastPreview ? "expected reduced preview trigger" : "expected full-resolution trigger");
                     if (Error == Fault.TriggerError) throw new PtpException(op, 0x2019);
                 }
             }
@@ -234,13 +238,26 @@ namespace RawDesk
             string path = Develop.Render(camera, input, recipe, true, output, null);
             Check(camera.Deletes == 1 && File.ReadAllBytes(path).SequenceEqual(full), "full result");
             Check(Path.GetFileName(path) == "DSCF0012_1.jpg" && File.ReadAllText(existing) == "original", "collision");
-            camera = new Camera { Source = raf, Output = Jpeg(3120,2080), DirectoryPath = output };
+            var reduced = Jpeg(3120,2080);
+            camera = new Camera { Source = raf, Output = reduced, DirectoryPath = output };
             try { Develop.Render(camera, input, recipe, false, output, null); throw new Exception("Reduced proof accepted"); }
             catch(IOException) { Check(camera.Downloads==1 && camera.Deletes==0,"keep invalid proof on device"); }
             camera = new Camera { Source = raf, Output = full, DirectoryPath = output };
             string temp = Develop.Render(camera, input, recipe, false, output, null);
             Check(camera.Deletes == 1 && Path.GetFileName(temp).StartsWith("preview-") &&
                 File.ReadAllBytes(temp).SequenceEqual(full), "full quality temporary preview");
+
+            camera = new Camera { Source = raf, Output = reduced, DirectoryPath = output, FastPreview = true };
+            string fast = Develop.Render(camera, input, recipe, false, output, null, fastPreview:true);
+            Check(camera.Deletes == 1 && Path.GetFileName(fast).StartsWith("preview-") &&
+                File.ReadAllBytes(fast).SequenceEqual(reduced), "reduced temporary preview");
+            camera = new Camera { Source = raf, Output = preview, DirectoryPath = output, FastPreview = true };
+            try { Develop.Render(camera, input, recipe, false, output, null, fastPreview:true); throw new Exception("Thumbnail accepted as preview"); }
+            catch(IOException) { Check(camera.Downloads==1 && camera.Deletes==0,"keep invalid fast preview on device"); }
+            camera = new Camera { Source = raf, Output = full, DirectoryPath = output };
+            string exported = Develop.Render(camera, input, recipe, true, output, null, fastPreview:true);
+            Check(camera.Deletes == 1 && Path.GetFileName(exported)=="DSCF0012_2.jpg" &&
+                File.ReadAllBytes(exported).SequenceEqual(full), "preview setting affected export");
             Check(File.ReadAllBytes(input).SequenceEqual(raf), "source unchanged");
 
             var highDR=recipe.Copy(); highDR.DynamicRange=400;
@@ -279,7 +296,7 @@ namespace RawDesk
             try
             {
                 Run(root);
-                Console.WriteLine("Develop OK: RAF/model, D185, trigger, stale handles, JPEG, collisions, cleanup and failure cases.");
+                Console.WriteLine("Develop OK: RAF/model, D185, full and fast previews, export, stale handles, JPEG, collisions, cleanup and failure cases.");
                 return 0;
             }
             catch (Exception ex) { Console.Error.WriteLine(ex); return 1; }

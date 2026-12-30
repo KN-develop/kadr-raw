@@ -12,11 +12,13 @@ namespace RawDesk
         // lifetimes. An obsolete transfer must still finish its camera cleanup.
         sealed class ProofRun
         {
-            public bool Automatic, Discard;
+            public bool Automatic, Discard, Fast;
             public int Revision;
         }
         ProofRun runningProof;
         int proofRevision;
+        bool proofFast;
+        bool CurrentProof { get { return proof!=null && proofRevision==revision && proofFast==State.FastProof; } }
         readonly DispatcherTimer proofDelay=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(350) };
 
         void SetProofControls()
@@ -30,13 +32,31 @@ namespace RawDesk
             });
             var auto=Q<CheckBox>("AutoProof");
             auto.IsChecked=State.AutoProof;
-            auto.Checked+=delegate { State.AutoProof=true; Dirty(); if(frameEdited) QueueRestoredProof(); };
+            auto.Checked+=delegate { State.AutoProof=true; Dirty(); if(frameEdited || proof!=null) QueueRestoredProof(); };
             auto.Unchecked+=delegate
             {
                 State.AutoProof=false; Dirty();
                 if(runningProof!=null && runningProof.Automatic) runningProof.Discard=true;
                 CancelQueuedProof();
             };
+            var fast=Q<CheckBox>("FastProof");
+            fast.IsChecked=State.FastProof;
+            fast.Checked+=delegate { SetProofSize(true); };
+            fast.Unchecked+=delegate { SetProofSize(false); };
+        }
+
+        void SetProofSize(bool fast)
+        {
+            State.FastProof=fast;
+            Dirty();
+            // Quality is a viewer preference. It must not edit a RAF or cancel a bank selection.
+            if(State.AutoProof && (frameEdited || proof!=null || (runningProof!=null && !runningProof.Discard)))
+            {
+                if(runningProof!=null && runningProof.Fast!=fast) runningProof.Discard=true;
+                proofDelay.Stop();
+                QueueRestoredProof();
+            }
+            UpdateProofBadge();
         }
 
         // The timer survives a language change, unlike the window's controls.
@@ -59,8 +79,8 @@ namespace RawDesk
         void QueueRestoredProof()
         {
             // Switching modes can retain a finished proof or a live transfer.
-            if(!State.AutoProof || (proof!=null && proofRevision==revision) ||
-                (runningProof!=null && !runningProof.Discard && runningProof.Revision==revision)) return;
+            if(!State.AutoProof || CurrentProof || (runningProof!=null && !runningProof.Discard &&
+                runningProof.Revision==revision && runningProof.Fast==State.FastProof)) return;
             QueueProof();
         }
         void CancelQueuedProof()
@@ -82,8 +102,11 @@ namespace RawDesk
             if(current==null) return;
             string source=current.PreviewTitle;
             if(proof!=null && shownSource==proof)
-                source=pending?L.T("Предпросмотр   ·   Обновление…"):
-                    proofRevision==revision?L.T("Предпросмотр   ·   Пробел для сравнения"):L.T("Предпросмотр   ·   Настройки изменены");
+            {
+                string title=proofFast?L.T("Быстрое превью"):L.T("Предпросмотр");
+                source=pending?L.F("{0}   ·   Обновление…",title):
+                    CurrentProof?L.F("{0}   ·   Пробел для сравнения",title):L.F("{0}   ·   Настройки изменены",title);
+            }
             else if(comparing && (proof!=null || pending)) source=L.T("Оригинал   ·   Превью RAF");
             else if(pending) source=L.F("{0}   ·   Обновление…",source);
             if(local!=null && !local.Crop.IsEmpty) source=L.F("{0}   ·   Кадрировано",source);
@@ -95,7 +118,7 @@ namespace RawDesk
             proofDelay.Stop();
             var frame=current;
             var recipe=DevelopmentSettings();
-            var run=runningProof=new ProofRun { Automatic=automatic, Revision=revision };
+            var run=runningProof=new ProofRun { Automatic=automatic, Revision=revision, Fast=State.FastProof };
             Busy(true,false);
             UpdateProofBadge();
             B("Proof").Content=L.T("Обработка…");
@@ -109,7 +132,7 @@ namespace RawDesk
                     using(var camera=OpenCamera(automatic:automatic))
                     {
                         string path=Develop.Render(camera,frame.FilePath,recipe,false,Path.Combine(Store.Root,"proof"),
-                            progress.Report,(wanted,actual)=>limited=L.F("DR{0} → DR{1} по RAF",wanted,actual));
+                            progress.Report,(wanted,actual)=>limited=L.F("DR{0} → DR{1} по RAF",wanted,actual),fastPreview:run.Fast);
                         try
                         {
                             var image=Preview.Decode(path,0);
@@ -123,7 +146,8 @@ namespace RawDesk
                 });
                 if(run.Discard || current!=frame || run.Revision!=revision) return;
                 if(proof!=null) cropCache.Remove(proof);
-                proof=result.Image; proofHistogram=result.Histogram; proofRevision=run.Revision; RefreshImage();
+                proof=result.Image; proofHistogram=result.Histogram; proofRevision=run.Revision; proofFast=run.Fast;
+                RefreshImage();
                 if(limited!="") Note(limited);
             }
             catch(OperationCanceledException) { SetUsbModel(null); }
@@ -136,7 +160,10 @@ namespace RawDesk
             {
                 runningProof=null;
                 B("Proof").Content=L.T("Предпросмотр");
+                var apply=stop?null:pendingBank;
+                pendingBank=null;
                 Busy(false,false); UpdateProofBadge();
+                if(apply!=null) apply();
             }
             if(failure==null || run.Discard || current!=frame) return;
             if(automatic)

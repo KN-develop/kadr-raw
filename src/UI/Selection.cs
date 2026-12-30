@@ -162,6 +162,7 @@ namespace RawDesk
             editor.IsEnabled=canEdit && (!busy || runningProof!=null);
             editor.Opacity=canEdit?1:0.42;
             Q<CheckBox>("AutoProof").IsEnabled=canEdit;
+            Q<CheckBox>("FastProof").IsEnabled=canEdit && !Cropping;
             Show("ReturnRaw",edit && !many && SourceFor(current)!=null);
             B("Proof").IsEnabled=!busy && current!=null && current.IsRaf;
             B("OtherFolder").IsEnabled=B("Export").IsEnabled=!busy && raws>0;

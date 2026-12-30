@@ -218,7 +218,8 @@ namespace RawDesk
                     Sharpness=Dial(Sharpness,10), Noise=nr-4, Clarity=Dial(Clarity,10),
                     LensModulation=Raw[Lens]==1?1:Raw[Lens]==2?0:Keep};
                 r.Red=Dial(R,1); r.Blue=Dial(B,1);
-                if(Raw[Kelvin]!=0 || r.WB==Temperature) r.Kelvin=Raw[Kelvin];
+                r.HiddenKelvin=Raw[Kelvin]==0 && r.WB!=Temperature;
+                if(!r.HiddenKelvin) r.Kelvin=Raw[Kelvin];
                 r.Check();
                 return r;
             }
@@ -227,7 +228,7 @@ namespace RawDesk
                 var actual=full??Decode();
                 // A verified full scan may have populated K in the quick cache.
                 // Compare it only when the device currently exposes the value.
-                if(full==null && Raw[WB]!=Temperature && Raw[Kelvin]==0) actual.Kelvin=expected.Kelvin;
+                if(actual.HiddenKelvin) actual.Kelvin=expected.Kelvin;
                 if(Store.Encode(expected)!=Store.Encode(actual))
                     throw new IOException(L.F("Содержимое C{0} изменилось. Снова прочитайте пресеты камеры.",Bank));
             }
@@ -388,7 +389,11 @@ namespace RawDesk
                     var pair=result.Pair(mode);
                     pair.R=unchecked((short)Value(camera,R));
                     pair.B=unchecked((short)Value(camera,B));
-                    if(mode==Temperature) result.Kelvin=Value(camera,Kelvin);
+                    if(mode==Temperature)
+                    {
+                        result.Kelvin=Value(camera,Kelvin);
+                        result.HiddenKelvin=false;
+                    }
                     result.Check();
                 }
                 catch(Exception e) { throw new IOException(ModeMessage(number,mode,e.Message),e); }

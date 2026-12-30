@@ -18,14 +18,17 @@ namespace RawDesk
         readonly AutoResetEvent resume=new AutoResetEvent(false);
         readonly ConcurrentQueue<int> profiles=new ConcurrentQueue<int>();
         readonly byte[] raf=PreviewTests.Raf(PreviewTests.Jpeg(1)), output=PreviewTests.Jpeg(6,6240,4160);
+        readonly byte[] reduced=PreviewTests.Jpeg(6,3120,2080);
         int opens;
-        volatile bool disconnected;
+        volatile bool disconnected, expectFast;
         string exportFolder;
+        CameraBankTests.Mock bankCamera;
         Shell shell;
         Image picture;
         Button connect;
         int Width { get { return picture.Source==null ? 0 : ((BitmapSource)picture.Source).PixelWidth; } }
         bool FullProof { get { return Width==4160 && ((BitmapSource)picture.Source).PixelHeight==6240; } }
+        bool SmallProof { get { return Width==2080 && ((BitmapSource)picture.Source).PixelHeight==3120; } }
 
         static void Require(bool ok,string reason)
         {
@@ -35,12 +38,14 @@ namespace RawDesk
         {
             Interlocked.Increment(ref opens);
             if(disconnected) throw new IOException("USB disconnected");
+            if(bankCamera!=null) return bankCamera;
             if(exportFolder!=null) return DevelopTests.ExportCamera(raf,exportFolder);
-            return DevelopTests.ProofCamera(raf,output,Path.Combine(Store.Root,"proof"),data=>
+            bool fast=expectFast;
+            return DevelopTests.ProofCamera(raf,fast?reduced:output,Path.Combine(Store.Root,"proof"),data=>
             {
                 profiles.Enqueue(BitConverter.ToInt32(data,561));
                 Require(resume.WaitOne(30000),"Timed out waiting for the UI to resume the simulated transfer");
-            });
+            },fastPreview:fast);
         }
         void Upload(int n,int red)
         {
@@ -54,7 +59,8 @@ namespace RawDesk
         {
             var before=picture.Source;
             resume.Set();
-            TestSuite.Wait(()=>connect.IsEnabled && FullProof && picture.Source!=before,"Missing full-resolution camera proof");
+            TestSuite.Wait(()=>connect.IsEnabled && (expectFast?SmallProof:FullProof) && picture.Source!=before,
+                "Missing camera proof or incorrect dimensions");
         }
         void Space(bool down)
         {
@@ -123,6 +129,9 @@ namespace RawDesk
             TestSuite.Wait(()=>Width==96,"Proof test RAF");
             Click("Convert");
             var auto=shell.Q<CheckBox>("AutoProof");
+            var fast=shell.Q<CheckBox>("FastProof");
+            Require(!workspace.FastProof && fast.IsChecked==false && fast.IsVisible && fast.IsEnabled,
+                "Fast preview must be visible and opt-in");
             Require(!workspace.AutoProof && auto.IsChecked==false && auto.IsEnabled,"Auto proof must be opt-in");
             var editor=shell.Q<StackPanel>("EditPane");
             var cameraList=editor.Children.OfType<DockPanel>().SelectMany(p=>p.Children.OfType<ComboBox>())
@@ -145,6 +154,9 @@ namespace RawDesk
                 "Selecting C1 did not copy the camera recipe");
             Click("Proof"); Upload(1,1); Finish();
             var first=picture.Source;
+            cameraList.SelectedIndex=2;
+            Require(picture.Source==first && shell.ActiveCameraBank==3 &&
+                shell.Q<TextBlock>("SourceText").Text.Contains("Настройки изменены"),"Bank switch reset the manual proof");
             shell.SetPair(2,-6);
             TestSuite.Pump(450);
             Require(picture.Source==first && opens==1 && shell.ActiveCameraBank==0 && cameraList.SelectedIndex==-1,
@@ -230,9 +242,14 @@ namespace RawDesk
             Click(reset); NoProof(10);
             cameraList.SelectedIndex=2;
             Upload(11,3); Finish();
-            Click(reset); NoProof(11);
+            var bankProof=picture.Source;
             var preset=workspace.Presets.Single();
-            shell.ApplyRecipe(preset); Upload(12,9); Finish();
+            shell.ApplyRecipe(preset);
+            Require(picture.Source==bankProof,"Local recipe reset the displayed proof");
+            Upload(12,9);
+            Require(picture.Source==bankProof && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
+                "Local recipe dropped the image or histogram while developing");
+            Finish();
             Require(shell.Active.Red==9 && shell.State.Camera[2].Red==3 &&
                 shell.ActiveLocalPreset==preset && !shell.LocalPresetModified && cameraList.SelectedIndex==-1,
                 "Local preset modified the camera snapshot or retained the bank link");
@@ -251,6 +268,10 @@ namespace RawDesk
             TestSuite.Wait(()=>connect.IsEnabled,"Disabling auto during a transfer blocked USB");
             Require(picture.Source==retained,"Late automatic proof displayed after disabling auto");
             Require(!Directory.EnumerateFiles(Path.Combine(Store.Root,"proof")).Any(),"Temporary proof left behind");
+            fast.IsChecked=true;
+            TestSuite.Pump(450);
+            Require(workspace.FastProof && picture.Source==retained && opens==15,
+                "Quality toggle started a manual proof or cleared the last result");
             // Explicit full export after a retained preview must use the RAF and the latest settings.
             exportFolder=roll;
             var strip=shell.Q<ListBox>("Strip");
@@ -265,11 +286,56 @@ namespace RawDesk
                 && File.ReadAllBytes(Path.Combine(roll,"DSCF0002.RAF")).SequenceEqual(raf),"Overwritten paired file");
             strip.SelectedItem=strip.Items.Cast<Frame>().Single(f=>f.Name=="DSCF0002_1.jpg");
             TestSuite.Wait(()=>Width==2560,"Could not open the exported JPEG manually");
-            Require(!shell.Q<Button>("ResetProof").IsVisible && !shell.Q<Button>("Proof").IsEnabled,
+            Require(!shell.Q<Button>("ResetProof").IsVisible && !shell.Q<Button>("Proof").IsEnabled && !fast.IsEnabled,
                 "Exported JPEG retained proof controls");
             Click("ReturnRaw"); NoProof(16);
             Require(shell.ActiveLocalPreset==preset && shell.LocalPresetModified && shell.Active.Red==3 &&
                 preset.Red==9 && shell.ActiveCameraBank==0,"Returning from export lost the RAF's edited preset");
+
+            exportFolder=null;
+            expectFast=true;
+            Click("Proof"); Upload(17,3); Finish();
+            Require(shell.Q<TextBlock>("SourceText").Text.Contains("Быстрое превью") &&
+                Store.Read<Workspace>(Store.Settings).FastProof,"Fast preview label or preference missing");
+            var manual=picture.Source;
+            auto.IsChecked=true;
+            cameraList.SelectedIndex=2;
+            Require(picture.Source==manual,"Selecting a bank cleared the previous fast proof");
+            Upload(18,3);
+            Require(picture.Source==manual && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
+                "Bank proof was lost during automatic refresh");
+            Finish();
+            TestSuite.Capture(shell,"fast-preview");
+            var small=picture.Source;
+            expectFast=false; fast.IsChecked=false;
+            Upload(19,3);
+            Require(picture.Source==small && shell.ActiveCameraBank==3,"Size change lost the proof or source");
+            Finish();
+            var large=picture.Source;
+            expectFast=true; fast.IsChecked=true;
+            Upload(20,3);
+            shell.ApplyRecipe(preset);
+            resume.Set(); Upload(21,9);
+            Require(picture.Source==large,"Obsolete fast response replaced a valid proof during recipe switch");
+            Finish();
+            auto.IsChecked=false;
+
+            // An in-flight proof owns the camera until its transfer and cleanup finish.
+            var completed=picture.Source;
+            var banks=CameraBankTests.MatrixCamera();
+            banks.DeviceId="develop";
+            shell.AcceptCamera(CameraBanks.ReadAll(banks),quick:true);
+            Click("Proof"); Upload(22,9);
+            bankCamera=banks;
+            int reads=banks.Reads;
+            cameraList.SelectedIndex=1;
+            cameraList.SelectedIndex=6;
+            Require(opens==22 && banks.Reads==reads && shell.ActiveLocalPreset==preset && picture.Source==completed,
+                "Selecting a bank overlapped the preview or applied an incomplete matrix");
+            resume.Set();
+            TestSuite.Wait(()=>connect.IsEnabled && shell.ActiveCameraBank==7,"Queued bank was not applied after preview");
+            Require(opens==23 && picture.Source==completed && shell.Active.SameAdjustments(CameraBanks.ReadMatrix(banks,7)) &&
+                shell.ActiveLocalPreset==null && !workspace.CameraMatrices[1],"Expected just the last selected bank with every WB pair");
         }
 
         internal static void Check()
@@ -281,7 +347,7 @@ namespace RawDesk
             try
             {
                 tests.Run(Directory.CreateDirectory(Path.Combine(root,"roll")).FullName);
-                Console.WriteLine("Proof OK: manual, reset, auto, debounce, per-RAF settings, bank and preset, navigation, USB recovery, export.");
+                Console.WriteLine("Proof OK: full and fast previews, bank and preset retention, reset, auto, debounce, navigation, USB recovery, export.");
             }
             finally
             {

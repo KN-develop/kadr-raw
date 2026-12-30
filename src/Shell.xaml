@@ -424,18 +424,24 @@
      </Border>
     </Grid>
     <Border x:Name="ViewerBar" Grid.Row="1" Padding="12,6" BorderBrush="#33353A" BorderThickness="0,1,0,0" Background="#202125">
-     <DockPanel>
-      <StackPanel Orientation="Horizontal" DockPanel.Dock="Right">
+     <Grid>
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+      <DockPanel x:Name="FrameCaption">
+       <Button Style="{StaticResource flat}" x:Name="Prev" ToolTip="Предыдущий кадр · ←"><TextBlock Style="{StaticResource icon}" FontSize="13" Text="&#xE76B;"/></Button>
+       <TextBlock x:Name="Counter" Text="0 / 0" VerticalAlignment="Center" Foreground="#C3C6CC" Margin="5,0" />
+       <Button Style="{StaticResource flat}" x:Name="Next" ToolTip="Следующий кадр · →"><TextBlock Style="{StaticResource icon}" FontSize="13" Text="&#xE76C;"/></Button>
+       <Ellipse x:Name="CurrentDot" Width="9" Height="9" Margin="16,0,0,0"/>
+       <TextBlock x:Name="Filename" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0"/>
+      </DockPanel>
+      <CheckBox x:Name="FastProof" Grid.Column="1" Content="Быстрое превью" Margin="6,0,12,0" VerticalAlignment="Center" Focusable="False" Visibility="Collapsed"
+                ToolTip="Запрашивать у камеры уменьшенный JPEG для ручного и автоматического предпросмотра. Размер итогового JPEG не изменится."/>
+      <StackPanel x:Name="ZoomTools" Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
        <Button Style="{StaticResource flat}" x:Name="Fit" Content="Вписать" ToolTip="Показать весь кадр · 0 на цифровой панели"/>
        <Button Style="{StaticResource flat}" x:Name="Actual" Content="100%" ToolTip="Масштаб 1:1 · Z"/>
        <Button Style="{StaticResource flat}" x:Name="Fullscreen" ToolTip="Во весь экран · F11"><TextBlock Style="{StaticResource icon}" Text="&#xE740;"/></Button>
       </StackPanel>
-      <Button Style="{StaticResource flat}" x:Name="Prev" ToolTip="Предыдущий кадр · ←"><TextBlock Style="{StaticResource icon}" FontSize="13" Text="&#xE76B;"/></Button>
-      <TextBlock x:Name="Counter" Text="0 / 0" VerticalAlignment="Center" Foreground="#C3C6CC" Margin="5,0" />
-      <Button Style="{StaticResource flat}" x:Name="Next" ToolTip="Следующий кадр · →"><TextBlock Style="{StaticResource icon}" FontSize="13" Text="&#xE76C;"/></Button>
-      <Ellipse x:Name="CurrentDot" Width="9" Height="9" Margin="16,0,0,0"/>
-      <TextBlock x:Name="Filename" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0"/>
-     </DockPanel>
+     </Grid>
     </Border>
    </Grid>
    <GridSplitter x:Name="RightDivider" Grid.Column="3" Style="{StaticResource panelDivider}" ToolTip="Изменить ширину правой панели"/>

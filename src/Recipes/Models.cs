@@ -34,6 +34,9 @@ namespace RawDesk
         // Only a library entry owns an ID. Recipes used by USB and .kadr keep their existing format.
         [ScriptIgnore]
         internal string LocalId;
+        // A quick USB read can return zero outside temperature mode.
+        [ScriptIgnore]
+        internal bool HiddenKelvin;
         public string Name = DefaultName, Folder = "";
         internal string DisplayName { get { return Name==DefaultName ? L.T(DefaultName) : Name; } }
         public string Notes, SourceUrl;
@@ -187,7 +190,7 @@ namespace RawDesk
     {
         public const int CurrentVersion = 2;
         public int Version = CurrentVersion, Active;
-        public bool Advance, AutoProof, SkipDeleteConfirmation, InfoCollapsed, FoldersCollapsed;
+        public bool Advance, AutoProof, FastProof, SkipDeleteConfirmation, InfoCollapsed, FoldersCollapsed;
         public double FolderShare=0.6;
         public int LeftPanelWidth=270, RightPanelWidth=318;
         public int StripHeight=135;
@@ -197,6 +200,9 @@ namespace RawDesk
         [ScriptIgnore]
         public List<Recipe> Presets = new List<Recipe>();
         public Recipe[] Camera;
+        // A full matrix may legitimately contain fourteen zero pairs.
+        public bool[] CameraMatrices=new bool[7];
+        public string CameraSource;
         public bool[] BankEdited=new bool[7];
         public void Check() { Check(true); }
         internal void Check(bool includePresets)
@@ -204,7 +210,8 @@ namespace RawDesk
             if (Version != CurrentVersion || Banks == null || Banks.Length != 7 || Active < 0 || Active > 6 || Presets == null)
                 throw new InvalidDataException(L.T("Неизвестный формат настроек."));
             if(BankEdited==null || BankEdited.Length!=7) throw new InvalidDataException(L.T("Ошибочные флаги рабочих банков."));
-            if(Camera!=null && Camera.Length!=7) throw new InvalidDataException(L.T("Повреждён список банков камеры."));
+            if((Camera!=null && Camera.Length!=7) || CameraMatrices==null || CameraMatrices.Length!=7)
+                throw new InvalidDataException(L.T("Повреждён список банков камеры."));
             var items = Camera == null ? Banks : Banks.Concat(Camera);
             foreach (var b in includePresets ? items.Concat(Presets) : items)
             {

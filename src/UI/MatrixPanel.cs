@@ -189,7 +189,7 @@ namespace RawDesk
             if(busy || !synced || State.Camera==null) return;
             bool includeSettings=fullRecipe!=null;
             var locals=indices.Select(i=>(fullRecipe??State.Banks[i]).Copy()).ToArray();
-            var expected=indices.Select(i=>State.Camera[i].Copy()).ToArray();
+            var expected=indices.Select(i=>MatrixSync.ActiveOnly(State.Camera[i])).ToArray();
             var stopCaption=B("Stop").Content;
             B("Stop").Content=L.T("Остановить после банка");
             Busy(true,indices.Length>1);
@@ -226,8 +226,9 @@ namespace RawDesk
                         int n=bank.Number-1;
                         State.Banks[n]=HasLocalCopy(n)?MatrixSync.WithBalance(bank.Local,bank.Body):bank.Body.Copy();
                         State.BankEdited[n]=true;
+                        CacheFullBank(n,bank.Body);
                     }
-                    Dirty();
+                    Titles(); Dirty();
                     if(Flush()) Note(L.F("Камера → ПК   ·   {0} пар ББ",banks.Length*Recipe.Modes.Length));
                     return;
                 }
@@ -237,10 +238,9 @@ namespace RawDesk
                     using(var c=OpenCamera(writingBank:true))
                         return MatrixSync.Write(c,banks,includeSettings,MatrixProgress);
                 });
-                var all=State.Camera.Select(r=>r.Copy()).ToArray();
                 for(int i=0;i<indices.Length;i++)
-                    all[indices[i]]=saved[i];
-                AcceptCamera(all);
+                    CacheFullBank(indices[i],saved[i]);
+                RefreshCamera(); Titles(); Dirty();
                 if(Flush()) Note(L.F("Камера подтвердила {0} пар ББ.",banks.Length*Recipe.Modes.Length));
             }
             catch(OperationCanceledException) { if(stop) Note(L.T("Остановлено")); }

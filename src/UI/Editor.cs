@@ -372,14 +372,12 @@ namespace RawDesk
 
         void SetFrameCorrections(Recipe recipe,Recipe original,int cameraBank,string presetId)
         {
-            // A preview of the previous preset must not be mistaken for this one.
-            bool hadProof=proof!=null;
-            ClearProof();
+            // Keep the last finished image and histogram until the replacement is ready.
+            if(runningProof!=null) runningProof.Discard=true;
             frameRecipe=recipe;
             SetSource(cameraBank,presetId);
             frameOriginal=original;
             Edit(); Sync();
-            if(hadProof) RefreshImage();
         }
         void RefreshWB()
         {

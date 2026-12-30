@@ -17,9 +17,11 @@ namespace RawDesk
         private const ushort GetValue = 0x1015, SetValue = 0x1016;
         private const uint Profile = 0xD185, Trigger = 0xD183;
         private const ushort GetHandles = 0x1007, GetInfo = 0x1008, GetObject = 0x1009, DeleteObject = 0x100B;
+        private enum JpegSize { Full, FastPreview, Cropped }
 
         public static string Render(IPtp camera, string rafPath, Recipe settings, bool export,
-                                    string outputDirectory, Action<string> progress, Action<int,int> limitedDR = null)
+                                    string outputDirectory, Action<string> progress, Action<int,int> limitedDR = null,
+                                    bool fastPreview = false)
         {
             if (progress == null) progress = delegate { };
             lock (Gate)
@@ -60,9 +62,9 @@ namespace RawDesk
                 progress(export ? L.T("Проявка JPEG в камере…") : L.T("Пробная проявка в камере…"));
                 // Include any stale results and any enumerated input in the baseline.
                 var existing = Handles(camera);
-                // D183=0 returns only 3120 x 2080 on the X-T30 II, even with L/Fine in D185.
-                // Both manual and automatic proofs need the same full JPEG as an export.
-                camera.Write(SetValue, new byte[] { 1, 0 }, Trigger);
+                // D183=0 asks the X-T30 II for 3120 x 2080 while leaving D185 at L/Fine.
+                var requested = !export && fastPreview ? JpegSize.FastPreview : JpegSize.Full;
+                camera.Write(SetValue, new byte[] { requested == JpegSize.Full ? (byte)1 : (byte)0, 0 }, Trigger);
                 uint handle = WaitForNewObject(camera, existing);
                 string saved;
                 byte[] info;
@@ -72,12 +74,12 @@ namespace RawDesk
                     info = camera.Read(GetInfo, handle);
                     uint size = InspectInfo(info);
                     byte[] image = camera.Read(GetObject, handle);
-                    VerifyJpeg(image, size, true, testedModel);
+                    VerifyJpeg(image, size, requested, testedModel);
                     if(crop!=null && !crop.IsEmpty)
                     {
                         progress(L.T("Кадрирование JPEG…"));
                         image=CropRenderer.Jpeg(image,crop);
-                        VerifyJpeg(image, (uint)image.Length, false, testedModel);
+                        VerifyJpeg(image, (uint)image.Length, JpegSize.Cropped, testedModel);
                     }
                     saved = Save(directory, stem, image);
                 }
@@ -203,7 +205,7 @@ namespace RawDesk
             return size;
         }
 
-        private static void VerifyJpeg(byte[] data, uint length, bool fullSize, bool testedModel)
+        private static void VerifyJpeg(byte[] data, uint length, JpegSize size, bool testedModel)
         {
             if (data == null || length < 4 || data.Length != length || data[0] != 0xff || data[1] != 0xd8 ||
                 data[data.Length - 2] != 0xff || data[data.Length - 1] != 0xd9)
@@ -214,10 +216,13 @@ namespace RawDesk
                 var frame = new JpegBitmapDecoder(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
                 int width = frame.PixelWidth, height = frame.PixelHeight;
                 int longer = Math.Max(width, height), shorter = Math.Min(width, height);
-                // Keep the tested output size exact. Other sensors can be larger or have a
-                // different aspect ratio. Bound decoding as in Preview and reject thumbnails.
+                // Check both native camera sizes, allowing arbitrary dimensions after a local crop.
+                // Other sensors may have a different aspect ratio, but reject thumbnail-sized results.
+                int divisor = size == JpegSize.FastPreview ? 2 : 1;
+                bool wrongSize = testedModel ? longer != 6240 / divisor || shorter != 4160 / divisor
+                                             : longer < 2048 / divisor || shorter < 1024 / divisor;
                 if (shorter <= 0 || longer > (testedModel ? 6240 : 16384) || (long)width * height > 160000000 ||
-                    (fullSize && (testedModel ? longer != 6240 || shorter != 4160 : longer < 2048 || shorter < 1024)))
+                    (size != JpegSize.Cropped && wrongSize))
                     throw new InvalidDataException(L.F("Неожиданный размер JPEG {0} × {1}.", width, height));
                 int stride = (frame.Format.BitsPerPixel * width + 7) / 8;
                 byte[] strip = new byte[stride * 256];

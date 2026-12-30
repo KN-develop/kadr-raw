@@ -30,11 +30,22 @@ namespace RawDesk
             };
             Q<Border>("ViewerBar").SizeChanged+=delegate(object sender,SizeChangedEventArgs e)
             {
-                if(!e.WidthChanged) return;
-                bool compact=e.NewSize.Width<440;
-                foreach(string name in new[]{"Prev","Next","Fit","Actual","Fullscreen"})
-                    B(name).Padding=compact?new Thickness(4,5,4,5):new Thickness(10,5,10,5);
+                if(e.WidthChanged) ArrangeViewerBar();
             };
+        }
+
+        void ArrangeViewerBar()
+        {
+            double width=Q<Border>("ViewerBar").ActualWidth;
+            bool twoRows=edit && width<580;
+            var fast=Q<CheckBox>("FastProof");
+            Show("FastProof",edit);
+            Grid.SetColumnSpan(Q<DockPanel>("FrameCaption"),twoRows?3:1);
+            Grid.SetColumn(fast,twoRows?0:1);
+            Grid.SetRow(fast,twoRows?1:0);
+            Grid.SetRow(Q<StackPanel>("ZoomTools"),twoRows?1:0);
+            foreach(string name in new[]{"Prev","Next","Fit","Actual","Fullscreen"})
+                B(name).Padding=width<440?new Thickness(4,5,4,5):new Thickness(10,5,10,5);
         }
 
         void SavePanelWidth(object sender,DragCompletedEventArgs e)
@@ -78,6 +89,7 @@ namespace RawDesk
 
         void UpdatePanels()
         {
+            ArrangeViewerBar();
             Show("LeftPanel",!fullscreen);
             Show("LeftDivider",!fullscreen && !LeftCollapsed);
             Show("RightDivider",!fullscreen);

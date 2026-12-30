@@ -53,6 +53,19 @@ namespace RawDesk
             shell.Win.UpdateLayout();
         }
         static double Width(Shell shell,string name) { return shell.Q<Border>(name).ActualWidth; }
+        static void CheckPreviewBar(Shell shell,bool narrow)
+        {
+            var bar=shell.Q<Border>("ViewerBar");
+            var fast=shell.Q<CheckBox>("FastProof");
+            var tools=shell.Q<StackPanel>("ZoomTools");
+            var toggle=fast.TranslatePoint(new Point(),bar);
+            var zoom=tools.TranslatePoint(new Point(),bar);
+            Check(fast.IsVisible && fast.ActualWidth>=fast.DesiredSize.Width-fast.Margin.Left-fast.Margin.Right-1 &&
+                toggle.X>=0 && toggle.X+fast.ActualWidth<=zoom.X+1 && zoom.X+tools.ActualWidth<=bar.ActualWidth+1,
+                "Fast preview clipped or overlapped zoom controls");
+            Check(Grid.GetRow(fast)==(narrow?1:0) && Grid.GetRow(tools)==Grid.GetRow(fast),
+                "Wrong fast preview bar layout");
+        }
         static void Verify(Shell shell,string panel,double left,double right)
         {
             Check(shell.Q<Border>(panel).IsVisible && Math.Abs(Width(shell,panel)-left)<2 &&
@@ -67,6 +80,7 @@ namespace RawDesk
             try
             {
                 shell=Open(new Workspace());
+                Check(!shell.Q<CheckBox>("FastProof").IsVisible,"Preview quality shown in culling mode");
                 double initialLeft=Width(shell,"FolderPanel"), initialRight=Width(shell,"Inspector");
                 Drag(shell,"LeftDivider",84); Drag(shell,"RightDivider",-92);
                 double left=Width(shell,"FolderPanel"), right=Width(shell,"Inspector");
@@ -77,6 +91,7 @@ namespace RawDesk
                 Check(Width(shell,"FolderPanel")<left/2,"Folders did not collapse");
                 Press(shell,"ToggleFolders"); Verify(shell,"FolderPanel",left,right);
                 Press(shell,"Convert"); Verify(shell,"InfoPanel",left,right);
+                CheckPreviewBar(shell,false);
                 Drag(shell,"LeftDivider",-12); Drag(shell,"RightDivider",16);
                 left-=12; right-=16;
                 Verify(shell,"InfoPanel",left,right);
@@ -94,6 +109,7 @@ namespace RawDesk
                 Press(shell,"Convert"); Verify(shell,"InfoPanel",left,right);
                 Drag(shell,"LeftDivider",2000);
                 Check(shell.Q<Grid>("Stage").ActualWidth>=350,"Left divider covered viewer");
+                CheckPreviewBar(shell,true);
                 Drag(shell,"LeftDivider",-2000);
                 Drag(shell,"RightDivider",-2000);
                 Check(shell.Q<Grid>("Stage").ActualWidth>=350,"Right divider covered viewer");
