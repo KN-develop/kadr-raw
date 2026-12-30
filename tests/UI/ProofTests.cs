@@ -298,10 +298,19 @@ namespace RawDesk
             Require(shell.Q<TextBlock>("SourceText").Text.Contains("Быстрое превью") &&
                 Store.Read<Workspace>(Store.Settings).FastProof,"Fast preview label or preference missing");
             var manual=picture.Source;
+            var beforeGroup=shell.Active;
             auto.IsChecked=true;
+            shell.SelectCard(0,ModifierKeys.Control);
+            Click("SelectAll");
+            TestSuite.Pump(500);
+            Require(opens==17 && picture.Source==manual && raw.IsCurrent && shell.Active==beforeGroup &&
+                shell.ActiveLocalPreset==preset && shell.Active.Red==3 && shell.SelectedFrames().Length==4,
+                "Extending a group changed the displayed RAF or requested another preview");
             cameraList.SelectedIndex=2;
             Require(picture.Source==manual,"Selecting a bank cleared the previous fast proof");
             Upload(18,3);
+            shell.SelectCard(0,ModifierKeys.Control);
+            shell.SelectCard(0,ModifierKeys.Control);
             Require(picture.Source==manual && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
                 "Bank proof was lost during automatic refresh");
             Finish();
@@ -319,6 +328,7 @@ namespace RawDesk
             Require(picture.Source==large,"Obsolete fast response replaced a valid proof during recipe switch");
             Finish();
             auto.IsChecked=false;
+            shell.SelectCard(strip.Items.IndexOf(raw),ModifierKeys.None);
 
             // An in-flight proof owns the camera until its transfer and cleanup finish.
             var completed=picture.Source;
@@ -330,12 +340,17 @@ namespace RawDesk
             int reads=banks.Reads;
             cameraList.SelectedIndex=1;
             cameraList.SelectedIndex=6;
+            // A RAF added while busy was not part of this bank command.
+            shell.SelectCard(0,ModifierKeys.Control);
             Require(opens==22 && banks.Reads==reads && shell.ActiveLocalPreset==preset && picture.Source==completed,
                 "Selecting a bank overlapped the preview or applied an incomplete matrix");
             resume.Set();
             TestSuite.Wait(()=>connect.IsEnabled && shell.ActiveCameraBank==7,"Queued bank was not applied after preview");
             Require(opens==23 && picture.Source==completed && shell.Active.SameAdjustments(CameraBanks.ReadMatrix(banks,7)) &&
                 shell.ActiveLocalPreset==null && !workspace.CameraMatrices[1],"Expected just the last selected bank with every WB pair");
+            shell.SelectCard(0,ModifierKeys.None);
+            Require(shell.ActiveLocalPreset==preset && shell.Active.Red==9 && shell.ActiveCameraBank==0,
+                "Changing selection during USB applied a late bank to an extra RAF or lost the group recipe");
         }
 
         internal static void Check()

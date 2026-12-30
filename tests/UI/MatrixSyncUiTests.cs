@@ -331,12 +331,20 @@ namespace RawDesk
             // Simulate an existing 0.9.5 frame linked to the active pair only.
             shell.ApplyRecipe(state.Camera[6],7);
             Check(shell.Active.Pair(2).R==0,"a quick read already populated an inactive pair");
+            shell.SelectCard(1,System.Windows.Input.ModifierKeys.Control);
             SelectHighlightedBank(7);
             Check(shell.Active.Exposure==-2 && shell.Active.WB==4 && shell.Active.Kelvin==6230 &&
                 shell.Active.Name=="Seventh" && !wrongBank && Store.Encode(state.Banks)==banks &&
                 camera.Writes.Count>0 && camera.Writes.All(code=>code==0xD199),
                 "C7 selection lost EV, changed WB mode, or touched other bank settings");
             var reset=Find<Button>(editor,"ResetFrame");
+            shell.SelectCard(1,System.Windows.Input.ModifierKeys.None);
+            Check(shell.ActiveCameraBank==7 && shell.Active.Exposure!=-2 && !wrongBank,
+                "Selecting C7 did not apply to the other RAF independently");
+            CheckBalance(7,shell.Active);
+            Click(reset);
+            shell.SelectCard(0,System.Windows.Input.ModifierKeys.None);
+            Check(shell.ActiveCameraBank==7 && shell.Active.Exposure==-2,"Lost C7 or EV on the first frame");
             Click(reset);
             int reads=camera.Reads;
             SelectBank(7);

@@ -26,6 +26,7 @@ namespace RawDesk
         {
             if(busy) return;
             int request=revision;
+            var others=OtherSelectedRafs();
             Busy(true,false); T("Status").Text=L.T("Чтение сдвига ББ…");
             try
             {
@@ -36,10 +37,12 @@ namespace RawDesk
                 if(request!=revision || !edit) { Note(L.T("Кадр изменился. Повторите чтение ББ.")); return; }
                 string label=Recipe.ModeNames[Array.IndexOf(Recipe.Modes,source.WB)];
                 if(source.WB==0x8007) label+=" "+source.Kelvin+" K";
+                string target=others.Length==0?L.T("настройки кадра"):L.F("настройки {0} RAF",others.Length+1);
                 if(Confirm(L.F("Перенести ББ из {0} камеры в {1} на ПК?\n\n{2}   ·   R {3}   B {4}\n\nСдвиги других режимов останутся прежними.",
-                    source.Name,L.T("настройки кадра"),label,Signed(source.Red),Signed(source.Blue))))
+                    source.Name,target,label,Signed(source.Red),Signed(source.Blue))))
                 {
-                    Active.TakeWhiteBalance(source); Edit(); Sync(); Note(L.T("Сдвиг ББ перенесён с камеры"));
+                    if(!ChangeParameter(r=>r.TakeWhiteBalance(source),others)) return;
+                    Sync(); Note(L.T("Сдвиг ББ перенесён с камеры"));
                 }
             }
             catch(OperationCanceledException) { SetUsbModel(null); }
@@ -94,14 +97,14 @@ namespace RawDesk
             Rebind(-1,selection);
         }
 
-        bool ConfirmSeries(string folder,int count,int skipped,Recipe recipe,bool byFilter)
+        bool ConfirmSeries(string folder,int count,int skipped,bool byFilter)
         {
             var p=new StackPanel{Margin=new Thickness(22)};
             var w=Dialog(L.T("Пакетная проявка"),p,459);
             var title=Text(byFilter?L.F("Проявить все RAF в ленте   ·   {0}",count):L.F("Проявить выделенные RAF   ·   {0}",count),17);
             title.FontWeight=FontWeights.SemiBold; p.Children.Add(title);
-            var label=Text(frameOriginal==null?recipe.DisplayName:
-                frameEdited?L.T("Настройки каждого RAF с текущими правками"):L.T("Настройки каждого RAF"),14,Gold);
+            var label=Text(L.T("У каждого RAF своя коррекция и экспозиция"),14,Gold);
+            label.TextWrapping=TextWrapping.Wrap;
             label.Margin=new Thickness(0,8,0,10); p.Children.Add(label);
             int outside=count-strip.SelectedItems.Cast<Frame>().Count(f=>f.IsRaf);
             if(byFilter && outside>0)
@@ -110,8 +113,7 @@ namespace RawDesk
                 warning.TextWrapping=TextWrapping.Wrap; warning.Margin=new Thickness(0,0,0,9); p.Children.Add(warning);
             }
             var details=Text((skipped>0?L.F("Пропускаем JPEG · {0}.",skipped)+" ":"")+
-                (frameOriginal==null?L.T("К каждому RAF применится один и тот же рецепт.")+" ":"")+
-                L.T("Кадрирование берётся отдельно для каждого RAF. Новые JPEG получат номер при совпадении имён. Динамический диапазон ограничен значением в исходном кадре."),13,Muted);
+                L.T("Кадры без правок проявятся с исходными настройками. У каждого RAF своё кадрирование. Новые JPEG получат номер при совпадении имён. Динамический диапазон ограничен значением в исходном кадре."),13,Muted);
             details.TextWrapping=TextWrapping.Wrap; p.Children.Add(details);
             var path=Text(folder);path.Margin=new Thickness(0,12,0,18);path.TextWrapping=TextWrapping.Wrap;p.Children.Add(path);
             var row=new DockPanel();
@@ -119,6 +121,13 @@ namespace RawDesk
             var start=Btn(L.T("Начать проявку"),delegate {w.DialogResult=true;});
             start.Name="BeginSeries";start.Style=(Style)Win.FindResource("accent");row.Children.Add(start);p.Children.Add(row);
             return w.ShowDialog()==true;
+        }
+
+        Recipe ExportSettings(Frame frame)
+        {
+            if(frame==current) return DevelopmentSettings();
+            var saved=frameEdits.Read(frame);
+            return saved==null?new Recipe():saved.Settings.ChangesFrom(saved.Original);
         }
 
         async void Export(bool byFilter,bool pick=false)
@@ -129,8 +138,6 @@ namespace RawDesk
             var input=scope.Where(f=>f.IsRaf).ToArray();
             bool batch=byFilter || scope.Length>1;
             if(input.Length==0) { Note(L.T("Для проявки выберите RAF, снятый подключённой камерой.")); return; }
-            var recipe=DevelopmentSettings();
-            recipe.Check();
             int jobFolder=folderRequest;
             string folder=Path.GetDirectoryName(input[0].FilePath);
             if(pick)
@@ -139,8 +146,24 @@ namespace RawDesk
                 if(folder==null) return;
                 destination=folder;
             }
-            if(batch && !ConfirmSeries(folder,input.Length,scope.Length-input.Length,recipe,byFilter)) return;
+            if(batch && !ConfirmSeries(folder,input.Length,scope.Length-input.Length,byFilter)) return;
             if(busy || jobFolder!=folderRequest) return;
+            // Freeze each RAF's settings, including edits still waiting for autosave,
+            // before starting USB work or allowing navigation during export.
+            var recipes=new Recipe[input.Length];
+            for(int i=0;i<input.Length;i++)
+            {
+                try
+                {
+                    recipes[i]=ExportSettings(input[i]);
+                    recipes[i].Check();
+                }
+                catch(Exception e)
+                {
+                    Error(input[i].Name+"\n"+L.T("Не удалось восстановить настройки кадра. ")+e.Message);
+                    return;
+                }
+            }
             CancelQueuedProof();
             Busy(true,batch);
             var button=B(byFilter?"Batch":"Export");
@@ -156,11 +179,12 @@ namespace RawDesk
                 {
                     using(var camera=OpenCamera())
                     {
-                        foreach(var f in input)
+                        for(int i=0;i<input.Length;i++)
                         {
                             if(stop) break;
+                            var f=input[i];
                             string prefix=(results.Count+1)+" / "+input.Length+"   ·   "+f.Name+"   ·   ";
-                            string last=Develop.Render(camera,f.FilePath,recipe,true,folder,message=>progress.Report(prefix+message),(wanted,actual)=>
+                            string last=Develop.Render(camera,f.FilePath,recipes[i],true,folder,message=>progress.Report(prefix+message),(wanted,actual)=>
                             {
                                 limitedCount++;
                                 limited="   ·   "+L.F("DR{0} → DR{1} по RAF",wanted,actual);
@@ -251,6 +275,7 @@ namespace RawDesk
             line(L.T("Правая кнопка мыши"),L.T("На миниатюре RAF можно скопировать коррекцию или вставить её в один кадр либо выделенные RAF. Метки и кадрирование сохраняются."));
             line(L.T("Ctrl / Shift + щелчок"),L.T("Добавить или убрать файл / выделить диапазон. Ctrl+Shift добавляет диапазон. Shift со стрелками меняет границы."));
             line("Ctrl+A  /  Ctrl+D",L.T("Выделить все в ленте / снять выделение. Esc оставляет текущий кадр из группы."));
+            line(L.T("Коррекция группы"),L.T("Выберите банк или рецепт для всех выделенных RAF. Каждый кадр сохранит свой EV. Ручная правка меняет только выбранный параметр. Превью обновляется у текущего RAF."));
             line("6   7   8   9   5",L.T("Красная, жёлтая, зелёная, синяя, фиолетовая. Работает и с Ctrl."));
             line("0  /  Ctrl+Z",L.T("Снять метки у выделенных файлов / отменить последнюю смену меток всей группы."));
             line("Delete",L.T("В «Отборе» переместить выделенные файлы в корзину. Подтверждение можно вернуть в настройках (шестерёнка)."));
@@ -263,7 +288,7 @@ namespace RawDesk
             line("C1–C7",L.T("Выбор банка сразу применяет его к RAF. Если изменить настройки, кроме EV, подсветка снимается. «Вернуть настройки из файла» возвращает исходное превью."));
             line(L.T("Синхронизация ББ…"),L.T("После проверки USB сравните все 14 пар одного банка или 98 пар C1–C7. Выберите направление переноса. При чтении программа временно переключает режимы ББ."));
             line(L.T("Импорт и экспорт"),L.T("Импортируйте файлы .kadr или .fp1 и выберите рецепт в списке. FP1 хранит одну пару R/B. Через меню ••• можно сохранить в .kadr выбранный рецепт или текущие настройки."));
-            line("Enter  /  Ctrl+E",L.T("Проявить выделенные RAF рядом с исходниками. Текущий кадр и фильтры сохранятся. «По фильтру» обрабатывает все RAF в ленте."));
+            line("Enter  /  Ctrl+E",L.T("Проявить выбранные RAF с коррекцией каждого кадра. «По фильтру» обрабатывает все RAF в ленте, включая кадры вне выделения."));
             line(L.T("Пробел"),L.T("Удерживайте для сравнения с оригиналом. Стрелка слева сворачивает гистограмму и данные кадра."));
             line("Shift+Enter",L.T("Обновить предпросмотр. Кнопка «Сбросить предпросмотр» над снимком возвращает исходное изображение."));
             line(L.T("Автопредпросмотр"),L.T("Новый RAF открывается с исходным превью. Камера обновляет его после правок, при применении рецепта и при возврате к отредактированному RAF."));

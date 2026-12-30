@@ -104,6 +104,12 @@ namespace RawDesk
             }
         }
 
+        // A group edit only needs the MakerNote, never a bitmap or the full EXIF panel.
+        internal static Recipe AsShot(string path)
+        {
+            using(var file=Open(path)) return FujiMetadata.Read(new PreviewStream(file));
+        }
+
         public static PhotoInfo Metadata(string path)
         {
             using (var file = Open(path))

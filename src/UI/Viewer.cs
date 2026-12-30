@@ -305,8 +305,9 @@ namespace RawDesk
             if((Keyboard.Modifiers&ModifierKeys.Shift)!=0 && (Keyboard.Modifiers&ModifierKeys.Alt)==0 && visible.Count>0)
             {
                 int pos;
-                if(e.Key==Key.Left) pos=Math.Max(0,index-1);
-                else if(e.Key==Key.Right) pos=Math.Min(visible.Count-1,index+1);
+                int edge=edit?selectionEnd:index;
+                if(e.Key==Key.Left) pos=Math.Max(0,edge-1);
+                else if(e.Key==Key.Right) pos=Math.Min(visible.Count-1,edge+1);
                 else if(e.Key==Key.Home) pos=0;
                 else if(e.Key==Key.End) pos=visible.Count-1;
                 else return;

@@ -109,14 +109,21 @@ In **Develop**, each RAF file has its own settings. The first time you open a ph
 
 **Active adjustments** shows the source of the photo’s settings. Each RAF can link to one source at a time, either a camera bank or a local recipe. You can also adjust the photo manually without linking it to either.
 
-Choose a bank (C1–C7) under **Camera banks** or click a recipe in the **Local recipes** list. The new settings replace the photo’s previous adjustments, including all white balance shifts. **Exposure compensation stays with the photo**. For example, if you set +2/3 EV and switch recipes, the photo keeps +2/3 EV.
+In **Develop**, select a RAF and add other photos using the thumbnail checkboxes or **Ctrl+click**. Use **Shift+click** for a range or **Ctrl+A** for all visible files. As long as the current RAF stays selected, it stays on screen without triggering another preview. If the selection includes both RAFs and JPEGs, the current photo is a RAF.
+
+**Adding photos to the selection does not copy adjustments.** Edits you make after selecting photos apply to all selected RAFs. Kadr RAW skips JPEGs. Each photo keeps its own labels and crop.
+
+- **Choosing a recipe.** Choose a bank (C1–C7) under **Camera banks** or click a recipe in the **Local recipes** list. Each selected RAF gets an independent copy of the full settings, including all white balance shifts, and a link to the source. **Each photo keeps its own exposure compensation.**
+- **Adjusting individual settings.** Each selected RAF gets the new value for just the setting you change. For example, setting exposure compensation to +2/3 EV gives them all +2/3 EV while preserving each photo’s sharpness and white balance.
+
+To continue editing just the current RAF, press **Esc** or click the selection count. In full screen, the first press of **Esc** returns you to the normal window.
 
 Kadr RAW saves edits on your PC and restores them when you return to the photo, even after restarting the app. Opening the recipe picker, filtering the list, reading camera banks over USB, and restoring saved edits never reapply a recipe automatically.
 
 - **Camera bank.** Changing any setting except EV removes the bank link and highlight. Both return when the settings match the bank again.
 - **Local recipe.** When the photo’s settings differ from the recipe, its name is highlighted and marked **modified**. The link stays in place. Changing only EV does not trigger this label.
 
-Click **Restore settings from file** to clear all adjustments for this RAF, including EV and its link to a source. The app restores the original settings and embedded preview. The crop is saved separately. To see the embedded preview while keeping your edits, click **Reset preview** above the photo.
+Click **Restore settings from file** to clear adjustments for the current RAF only, including EV and its link to a source, even when several photos are selected. The app restores the original settings and embedded preview. The crop is saved separately. To see the embedded preview while keeping your edits, click **Reset preview** above the photo.
 
 To send settings from the open RAF directly to your camera, click **Write photo settings to camera…**. Check the filename, choose a bank (C1–C7), and click **Write to C… and verify**. The app sends supported settings from the file along with your edits. You can skip saving a recipe to the library.
 
@@ -143,7 +150,7 @@ If there is no crop in `data\crops`, the app can read a sidecar from an earlier 
 
 ## Local recipes
 
-In **Develop**, open a RAF file and go to **Local recipes**. To search, enter words from a recipe’s path or name. Clicking a recipe in the list immediately applies it to the photo. To keep the current version, click **Save as…** before choosing a different recipe.
+In **Develop**, open a RAF file and go to **Local recipes**. To search, enter words from a recipe’s path or name. Clicking a recipe in the list immediately applies it to all selected RAFs. To keep the current photo’s settings, click **Save as…** before choosing a different recipe.
 
 ### Saving and updating recipes
 
@@ -159,7 +166,7 @@ Choosing **••• → Rename or move…** keeps linked photos connected to th
 
 - Click **Import** and select one or more `.kadr` or `.fp1` files. If a recipe with the same name already exists in the same folder, the new copy gets a number. The original files and your current settings stay unchanged.
 - To share a saved recipe, choose **••• → Export selected recipe to .kadr**. To save the current photo’s settings, choose **Export settings to .kadr**. The default destination is `data\exports`. You can choose a different folder. The file includes the path within the library and all 14 white balance (WB) shift pairs.
-- **Local recipes → ••• → PC copies…** opens copies of C1–C7 from a previous version or a WB sync. This option appears when at least one copy exists. You can apply a copy to the photo or export it to `.kadr`. Editing the photo or running a quick USB check leaves these copies intact. Click **Save as…** to add your version to the library.
+- **Local recipes → ••• → PC copies…** opens copies of C1–C7 from a previous version or a WB sync. This option appears when at least one copy exists. You can apply a copy to the selected RAFs or export it to `.kadr`. Editing the photo or running a quick USB check leaves these copies intact. Click **Save as…** to add your version to the library.
 
 ### Upgrading an existing library
 
@@ -171,9 +178,9 @@ The app stores 14 red/blue (R/B) shift pairs for each RAF and each recipe, with 
 
 Open a RAF file and set Auto to R +4, B −5. Then set Daylight to R −2, B +6. Switch back to Auto and you'll see +4 and −5 again. Click **All WB modes** to see a table of all pairs. In color temperature mode, the app also saves the Kelvin value separately.
 
-- Clicking a local recipe applies all of its R/B pairs to the photo. Further edits to the photo leave the saved recipe unchanged.
-- **••• → Use only WB from the selected recipe** copies the active mode, its shift, and the temperature for Kelvin mode. You can combine different versions of a recipe this way and then save the result.
-- **••• → Read current WB from camera via USB** reads the R/B pair and mode from the bank currently accessible over USB. In Kelvin mode, it also reads the temperature. The app shows the source bank number and values before copying them. The current photo’s other 13 pairs stay intact. The app sends no commands to switch or write camera banks.
+- Clicking a local recipe applies all of its R/B pairs to each selected RAF. Further edits to the photos leave the saved recipe unchanged.
+- **••• → Use only WB from the selected recipe** copies the active mode, its shift, and the temperature for Kelvin mode to the selected RAFs. You can combine different versions of a recipe this way and then save the result.
+- **••• → Read current WB from camera via USB** reads the R/B pair and mode from the bank currently accessible over USB. In Kelvin mode, it also reads the temperature. The app shows the source bank number and values before copying them. Each selected RAF keeps its other 13 pairs. The app sends no commands to switch or write camera banks.
 
 FP1 stores one active shift pair. On import, the remaining pairs start at zero. DR Auto uses the value from the photo. The app disables D Range Priority and uses manual highlight and shadow settings, so a profile that had D Range Priority enabled may look different. Import supports the development settings available in the editor. Rotation and output format settings from FP1 are ignored.
 
@@ -181,7 +188,7 @@ FP1 stores one active shift pair. On import, the remaining pairs start at zero. 
 
 The first time you open **Develop**, the app requests the C1–C7 names and settings from the connected camera. Click **Check USB** or **↻** to refresh the list. This quick read retrieves only the active R/B pair for each bank and leaves the photo’s adjustments unchanged.
 
-Open a RAF file and choose a bank under **Camera banks**. Kadr RAW copies the bank’s settings into **Active adjustments**, including **all 14 R/B pairs**, the Kelvin temperature and the active WB mode. The photo keeps its exposure compensation. You can apply the bank directly without creating a local copy or running WB sync.
+Select one or more RAFs and choose a bank under **Camera banks**. Kadr RAW copies the bank’s settings into **Active adjustments** for each selected RAF, including **all 14 R/B pairs**, the Kelvin temperature and the active WB mode. Each photo keeps its own exposure compensation. You can apply the bank directly without creating a local copy or running WB sync.
 
 The first time you select a bank after refreshing the list over USB, Kadr RAW temporarily switches WB modes in that bank to read every pair, then restores and verifies the original mode. **Keep the camera on and the USB cable connected until the read finishes.**
 
@@ -224,12 +231,12 @@ Before writing each bank, the app checks it against the values in the comparison
 
 Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure compensation in 1/3 EV steps from −2 to +3 EV. Examples include −2/3, +1/3, and +1 2/3 EV. Previously saved values remain compatible.
 
-- Click **Preview** or press **Shift+Enter** to develop a preview of the current RAF file using the camera. For a mixed selection, make a RAF file the current photo. The app applies the crop on screen and deletes the temporary JPEG after loading it.
+- Click **Preview** or press **Shift+Enter** to generate a camera preview of the current RAF only. The app applies the crop on screen and deletes the temporary JPEG after loading it.
 - When you switch camera banks, choose a different local recipe or adjust individual settings, the last preview of that RAF stays on screen until the camera returns a new one. If the request fails, the previous preview stays visible. With **Auto preview** off, press **Shift+Enter** to see the new settings.
 - **Fast preview** below the photo in **Develop** works for both manual and automatic previews. It’s off by default, so the camera sends a full-resolution Fine JPEG. With **Fast preview** on, a FUJIFILM X-T30 II sends a 3120 × 2080 JPEG instead of 6240 × 4160 pixels. Kadr RAW remembers your choice after a restart. If **Auto preview** is on and a preview is already visible, toggling **Fast preview** requests a new preview at the selected size.
 - Hold **Space** to see the embedded RAF preview at the same zoom level and position. If a new automatic preview arrives while you hold Space, the app keeps it in memory. Release Space to see the latest available result.
 - The **Histogram** on the left shows the RGB distribution of the visible image and updates as you compare versions. In both **Cull** and **Develop**, hover over the photo to see a white dot on the histogram. It shows the brightness of the pixel under the pointer, with darker pixels on the left and brighter ones on the right. Below the histogram are the original photo's focal length, aperture, shutter speed, ISO, camera, lens, dimensions, and date. Click the arrow next to the heading to collapse or expand the panel. The app remembers its state.
-- **Auto preview** is off by default. Select the checkbox above the preview button to have the camera update the preview when you edit a photo, apply a recipe or bank, or return to an edited RAF in **Develop**. Unedited photos show their embedded previews. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The app discards outdated results.
+- **Auto preview** is off by default. Select the checkbox above the preview button to have the camera update the preview when you edit a photo or choose a recipe. When you edit a group, the camera generates a preview only for the current RAF. When you switch to another photo in the group, it opens with your edits already applied and the app requests its preview. Unedited photos show their embedded previews. Edits made within 350 ms are combined into one request. You can keep editing while the camera processes the photo. The app discards outdated results.
 - Click **Reset preview** above the photo to return to the embedded RAF preview while keeping your settings. Resetting the preview or switching photos prevents a pending result from appearing. Any USB transfer already in progress finishes normally. Turning off **Auto preview** stops automatic updates and leaves the last displayed result on screen.
 
 ## Developing photos over USB
@@ -238,8 +245,8 @@ Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure c
 2. Click **Check USB**. If a compatibility warning appears, choose **Continue** or **Cancel**. After cancelling, click **Check USB** to try again. The app checks the camera mode and tries to read the banks. Even if the check succeeds, the camera may reject a particular RAF file or combination of settings.
 3. Select a RAF file shot with the same camera model. If needed, click **Preview** or enable **Auto preview**. Generating a preview leaves the photo folder and the camera's shooting banks untouched.
 4. Click **Save JPEG alongside RAF** or press Enter to save a JPEG in the original folder. Your current photo, preview, and selection stay in place. Select the new JPEG in the filmstrip to view it. Click **Back to RAF** to resume editing the original. If a JPEG with that name already exists, the app adds `_1`, then `_2`, and so on. Click **…** next to the main button to choose another folder.
-5. Click **Develop selected RAFs** or press Enter to use the current photo’s settings for the whole selection. If you applied a recipe or bank, the app uses it together with any subsequent edits. If you adjusted individual settings on the original photo, the app applies only those changes and takes the remaining settings from each RAF file. Other photos keep their saved edits. The app skips JPEGs. Before starting, check the RAF count, settings, and destination folder. Your selection and current photo stay in place after batch development.
-6. **Filtered** processes every RAF file in the current filmstrip, including files outside the selection. With no filters active, this includes all RAF files in the open folder. Both single and batch development keep the filters in place. Click **All** if the filters hide the new JPEGs.
+5. Click **Develop selected RAFs** or press **Enter** to process just the selected RAFs. The app skips JPEGs. Before starting, check the RAF count and destination folder. Your selection and current photo stay in place after batch development.
+6. **Filtered** processes every RAF file in the current filmstrip, including files outside the selection. With no filters active, this includes all RAF files in the open folder. Both commands use **each RAF’s own adjustments, exposure compensation and crop**. For RAFs without adjustments, Kadr RAW uses the original settings from each file. Filters stay in place. Click **All** if the filters hide the new JPEGs.
 7. To interrupt a batch, click **Stop after this photo**. Keep the camera on and the cable connected during transfers.
 
 For export, the app always requests a full-resolution Fine JPEG at size L (3:2) in sRGB, even with **Fast preview** on. Output dimensions depend on the camera model and crop. HDR is unsupported. If you select a higher DR than the original allows, the app uses the maximum available for that photo and displays a notice. The recipe stays unchanged. An error stops the batch. If USB communication fails, check the connection mode, cable, camera model, RAF compatibility, and other apps using the camera. For troubleshooting, save the error message, including the command or field number.

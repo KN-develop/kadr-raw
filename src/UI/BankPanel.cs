@@ -146,13 +146,15 @@ namespace RawDesk
             return false;
         }
 
-        internal async void ApplyCameraBank(int n)
+        internal async void ApplyCameraBank(int n,Frame[] others=null)
         {
             if(!EditingFrame || (busy && runningProof==null) || State.Camera==null || n<0 || n>=State.Camera.Length) return;
+            // Freeze the selection before waiting for a preview or a full USB read.
+            if(others==null) others=OtherSelectedRafs();
             pendingBank=null;
             if(!synced || scanned[n])
             {
-                if(State.CameraMatrices[n]) ApplyRecipe(State.Camera[n],n+1);
+                if(State.CameraMatrices[n]) ApplyRecipe(State.Camera[n],n+1,others);
                 else
                 {
                     ShowCameraSource(ActiveCameraBank);
@@ -170,7 +172,7 @@ namespace RawDesk
                 runningProof.Discard=true;
                 pendingBank=delegate
                 {
-                    if(EditingFrame && current==frame && request==revision && preset==framePresetId) ApplyCameraBank(n);
+                    if(EditingFrame && current==frame && request==revision && preset==framePresetId) ApplyCameraBank(n,others);
                     else ShowCameraSource(ActiveCameraBank);
                 };
                 return;
@@ -188,7 +190,7 @@ namespace RawDesk
                 CacheFullBank(n,full);
                 Dirty();
                 if(!stop && EditingFrame && current==frame && request==revision && preset==framePresetId)
-                    ApplyRecipe(full,n+1);
+                    ApplyRecipe(full,n+1,others);
             }
             catch(OperationCanceledException) { SetUsbModel(null); }
             catch(Exception e)

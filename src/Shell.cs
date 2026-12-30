@@ -419,7 +419,10 @@ namespace RawDesk
                 Rebind(emptyRoll?0:-1,keep);
             }
             else if(current==null) ShowEmptyViewer();
-            if(edit && changed) OpenFrameEditor();
+            if(edit && changed)
+            {
+                if(!EnsureCurrentRaf()) OpenFrameEditor();
+            }
             else if(edit) Sync();
             Show("SelectPane",!edit); Show("DeletePanel",!edit); Show("EditPane",edit); Show("ExportPanel",edit);
             UpdatePanels();

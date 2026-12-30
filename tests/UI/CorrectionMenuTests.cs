@@ -91,7 +91,9 @@ namespace RawDesk
                 shell.Q<Button>("Convert").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                 shell.SetPair(-5,7);
                 var source=Store.Encode(shell.Active);
-                shell.SelectCard(strip.Items.IndexOf(files["C.RAF"]),ModifierKeys.Shift);
+                // Start on the paste target. Extending the selection must keep it active.
+                shell.SelectCard(strip.Items.IndexOf(files["C.RAF"]),ModifierKeys.None);
+                shell.SelectCard(strip.Items.IndexOf(files["A.RAF"]),ModifierKeys.Shift);
                 TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"Missing current target");
                 shell.Mark(3);
                 var group=shell.SelectedFrames();

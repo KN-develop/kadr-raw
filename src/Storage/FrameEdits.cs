@@ -51,6 +51,16 @@ namespace RawDesk
             return origin>0 && camera!=null && settings.SameAdjustments(camera[origin-1])?origin:0;
         }
 
+        // Work on a private copy even when the previous change is still pending.
+        internal Snapshot Draft(Frame frame)
+        {
+            var saved=Read(frame);
+            if(saved!=null) return new Snapshot { Settings=saved.Settings.Copy(), Original=saved.Original,
+                CameraBank=saved.CameraBank, PreviousBank=saved.PreviousBank, PresetId=saved.PresetId };
+            var original=Preview.AsShot(frame.FilePath);
+            return new Snapshot { Settings=original.Copy(), Original=original };
+        }
+
         internal void Remember(Frame frame,Recipe settings,Recipe original,int bankOrigin,string presetId,Recipe[] camera)
         {
             int linked=LinkedBank(settings,bankOrigin,camera);

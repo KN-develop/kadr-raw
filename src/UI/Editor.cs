@@ -103,7 +103,8 @@ namespace RawDesk
             box.SelectionChanged+=delegate
             {
                 if(updating || box.SelectedIndex<0) return;
-                set(Active,values[box.SelectedIndex]); Edit();
+                int value=values[box.SelectedIndex];
+                ChangeParameter(r=>set(r,value));
                 RefreshWB();
             };
             return box;
@@ -183,7 +184,12 @@ namespace RawDesk
             for(int k=2500;k<=10000;k+=10) kelvin.Items.Add(k+" K");
             tempRow=Field(L.T("Температура"),kelvin);
             sync.Add(delegate {kelvin.SelectedIndex=(Active.Kelvin-2500)/10;});
-            kelvin.SelectionChanged+=delegate {if(!updating && kelvin.SelectedIndex>=0) {Active.Kelvin=2500+kelvin.SelectedIndex*10;Edit();}};
+            kelvin.SelectionChanged+=delegate
+            {
+                if(updating || kelvin.SelectedIndex<0) return;
+                int value=2500+kelvin.SelectedIndex*10;
+                ChangeParameter(r=>r.Kelvin=value);
+            };
             editor.Children.Add(tempRow);
             shifts=new StackPanel { Orientation=Orientation.Horizontal, Margin=new Thickness(0,10,0,4)};
             mesh=new Canvas { Width=133,Height=133, Cursor=Cursors.Cross,ToolTip=L.T("По горизонтали R, по вертикали B. Перетащите точку.") };
@@ -207,7 +213,7 @@ namespace RawDesk
             rText=Text("0",14); bText=Text("0",14);
             axes.Children.Add(Axis("R",rText,d=>SetPair(Active.Red+d,Active.Blue)));
             axes.Children.Add(Axis("B",bText,d=>SetPair(Active.Red,Active.Blue+d)));
-            var clear=Btn(L.T("Сбросить R и B"),()=>SetPair(0,0)); clear.FontSize=12; clear.Margin=new Thickness(0,6,0,0);
+            var clear=Btn(L.T("Сбросить R и B"),()=>SetPair(0,0,reset:true)); clear.FontSize=12; clear.Margin=new Thickness(0,6,0,0);
             axes.Children.Add(clear); shifts.Children.Add(axes);
             editor.Children.Add(new Viewbox { Child=shifts, StretchDirection=StretchDirection.DownOnly,
                 HorizontalAlignment=HorizontalAlignment.Left });
@@ -302,6 +308,50 @@ namespace RawDesk
             frameEdits.Remember(current,Active,frameOriginal,bankOrigin,framePresetId,State.Camera);
             ScheduleSave();
         }
+        Frame[] OtherSelectedRafs()
+        {
+            if(!EditingFrame || strip.SelectedItems.Count<2) return new Frame[0];
+            return strip.SelectedItems.Cast<Frame>().Where(f=>f!=current && f.IsRaf).ToArray();
+        }
+
+        bool ChangeOtherFrames(Frame[] others,Action<FrameEdits.Snapshot> change)
+        {
+            // Prepare the entire group before changing any frame. Only the displayed
+            // RAF goes through Edit(), which owns the preview and the save timer.
+            if(others.Length==0) return true;
+            var drafts=new FrameEdits.Snapshot[others.Length];
+            for(int i=0;i<others.Length;i++)
+            {
+                try
+                {
+                    var draft=frameEdits.Draft(others[i]);
+                    change(draft);
+                    draft.Settings.Check();
+                    drafts[i]=draft;
+                }
+                catch(Exception e)
+                {
+                    Sync();
+                    Error(others[i].Name+"\n"+L.T("Не удалось применить коррекцию к выделенным RAF. ")+e.Message);
+                    return false;
+                }
+            }
+            for(int i=0;i<others.Length;i++)
+            {
+                var draft=drafts[i];
+                frameEdits.Remember(others[i],draft.Settings,draft.Original,draft.BankOrigin,draft.PresetId,State.Camera);
+            }
+            return true;
+        }
+
+        bool ChangeParameter(Action<Recipe> change,Frame[] others=null)
+        {
+            if(!ChangeOtherFrames(others??OtherSelectedRafs(),d=>change(d.Settings))) return false;
+            change(Active);
+            Edit();
+            return true;
+        }
+
         void Edit()
         {
             readingSettings=false;
@@ -337,7 +387,7 @@ namespace RawDesk
             }
             finally {updating=false;}
         }
-        internal void ApplyRecipe(Recipe recipe,int cameraBank=0)
+        internal void ApplyRecipe(Recipe recipe,int cameraBank=0,Frame[] others=null)
         {
             string id=null;
             if(cameraBank==0 && State.Presets.Contains(recipe))
@@ -351,6 +401,16 @@ namespace RawDesk
                     if(!Flush()) return;
                 }
             }
+            if(!ChangeOtherFrames(others??OtherSelectedRafs(),draft=>
+            {
+                int exposure=draft.Settings.Exposure;
+                draft.Settings=recipe.Copy();
+                draft.Settings.Exposure=exposure;
+                draft.Original=null;
+                draft.CameraBank=cameraBank;
+                draft.PreviousBank=0;
+                draft.PresetId=id;
+            })) return;
             var settings=recipe.Copy();
             settings.Exposure=Active.Exposure;
             SetFrameCorrections(settings,null,cameraBank,id);
@@ -391,10 +451,26 @@ namespace RawDesk
         }
         static int Clamp(int x) { return Math.Min(9,Math.Max(-9,x)); }
         void Pick(Point p) { SetPair((int)Math.Floor(p.X/7)-9,9-(int)Math.Floor(p.Y/7)); }
-        internal void SetPair(int r,int b)
+        internal void SetPair(int r,int b,bool reset=false)
         {
-            if(Active.WB==Recipe.Shot || (Active.Red==Clamp(r) && Active.Blue==Clamp(b))) return;
-            Active.Red=Clamp(r); Active.Blue=Clamp(b); RefreshWB(); Edit();
+            if(Active.WB==Recipe.Shot) return;
+            int mode=Active.WB,red=Clamp(r),blue=Clamp(b);
+            bool changeRed=Active.Red!=red,changeBlue=Active.Blue!=blue;
+            Action<Recipe> update=recipe=>
+            {
+                var pair=recipe.Pair(recipe.WB==Recipe.Shot?mode:recipe.WB);
+                if(reset || changeRed) pair.R=red;
+                if(reset || changeBlue) pair.B=blue;
+            };
+            if(!changeRed && !changeBlue)
+            {
+                // Reset both axes on the other photos even if this one is already at zero.
+                if(reset && strip.SelectedItems.Count>1 && ChangeOtherFrames(OtherSelectedRafs(),d=>update(d.Settings)))
+                    ScheduleSave();
+                return;
+            }
+            ChangeParameter(update);
+            RefreshWB();
         }
         void RefreshSaved(Recipe selected)
         {
@@ -519,7 +595,8 @@ namespace RawDesk
                 var previous=Active.Pair(source.WB);
                 if((previous.R!=0 || previous.B!=0) && (source.Red!=previous.R || source.Blue!=previous.B) &&
                     !Confirm(L.F("Заменить сдвиг «{0}» на R {1} и B {2}?",Recipe.ModeNames[Array.IndexOf(Recipe.Modes,source.WB)],Signed(source.Red),Signed(source.Blue)))) return;
-                Active.TakeWhiteBalance(source); Edit(); Sync();
+                if(!ChangeParameter(r=>r.TakeWhiteBalance(source))) return;
+                Sync();
                 Note(L.F("Перенесён только ББ из «{0}»",source.Name));
             });
             merge.IsEnabled=source.WB!=Recipe.Shot;
@@ -550,7 +627,9 @@ namespace RawDesk
             var footer=new DockPanel{Margin=new Thickness(0,14,0,0)};
             var cancel=Btn(L.T("Отмена"),()=>w.Close()); cancel.IsCancel=true; cancel.Margin=new Thickness(8,0,0,0);
             Dock(footer,cancel,System.Windows.Controls.Dock.Right);
-            var done=Btn(L.T("Применить к кадру"),delegate {w.DialogResult=true;});done.Style=(Style)Win.FindResource("accent");footer.Children.Add(done);
+            int count=OtherSelectedRafs().Length+1;
+            var done=Btn(count>1?L.F("Применить к {0} RAF",count):L.T("Применить к кадру"),delegate {w.DialogResult=true;});
+            done.Style=(Style)Win.FindResource("accent");footer.Children.Add(done);
             Dock(panel,footer,System.Windows.Controls.Dock.Bottom);
             var rows=new StackPanel();
             for(int i=0;i<Recipe.Modes.Length;i++)
@@ -565,7 +644,20 @@ namespace RawDesk
                 rows.Children.Add(row);
             }
             panel.Children.Add(new ScrollViewer{Content=rows,VerticalScrollBarVisibility=ScrollBarVisibility.Auto});
-            if(w.ShowDialog()==true) { frameRecipe=copy; Edit(); Sync(); }
+            if(w.ShowDialog()!=true) return;
+            var before=Active.Copy();
+            if(before.SameAdjustments(copy)) return;
+            ChangeParameter(recipe=>
+            {
+                foreach(var pair in copy.Shifts)
+                {
+                    var old=before.Pair(pair.Mode);
+                    var target=recipe.Pair(pair.Mode);
+                    if(pair.R!=old.R) target.R=pair.R;
+                    if(pair.B!=old.B) target.B=pair.B;
+                }
+            });
+            Sync();
         }
         Window Dialog(string title,UIElement content,double width)
         {

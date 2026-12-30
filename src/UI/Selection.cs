@@ -10,7 +10,8 @@ namespace RawDesk
 {
     internal sealed partial class Shell
     {
-        int selectionAnchor=-1;
+        // Extending a range can move its end independently of the displayed RAF.
+        int selectionAnchor=-1, selectionEnd=-1;
 
         // ListBox owns the selection, including virtualized items. The frame
         // displayed in the viewer can be any member, not just SelectedItem.
@@ -32,7 +33,7 @@ namespace RawDesk
                 var active=e.AddedItems.Cast<Frame>().LastOrDefault() ??
                     (strip.SelectedItems.Contains(current)?current:strip.SelectedItem as Frame);
                 selectionAnchor=visible.IndexOf(active);
-                DisplaySelection(selectionAnchor);
+                DisplayGroup(selectionAnchor,true,true);
             };
             Q<Border>("StripFrame").PreviewMouseWheel+=delegate(object sender,MouseWheelEventArgs e)
             {
@@ -66,7 +67,7 @@ namespace RawDesk
         {
             if(visible.Count==0) return;
             selectionAnchor=index<0?0:index;
-            SetSelection(selectionAnchor,visible);
+            SetSelection(selectionAnchor,visible,gesture:true);
         }
         internal void SelectCard(int pos,ModifierKeys modifiers)
         {
@@ -78,7 +79,7 @@ namespace RawDesk
                 int first=Math.Min(selectionAnchor,pos);
                 var range=visible.GetRange(first,Math.Abs(selectionAnchor-pos)+1);
                 if(ctrl) range.AddRange(strip.SelectedItems.Cast<Frame>());
-                SetSelection(pos,range);
+                SetSelection(pos,range,gesture:true);
             }
             else if(ctrl)
             {
@@ -94,11 +95,11 @@ namespace RawDesk
                         pos=after>=0?after:visible.FindLastIndex(pos,next.Contains);
                     }
                 }
-                SetSelection(pos,next,pos!=index);
+                SetSelection(pos,next,pos!=index,gesture:true);
             }
             else Select(pos);
         }
-        void SetSelection(int pos,IEnumerable<Frame> group,bool scroll=true)
+        void SetSelection(int pos,IEnumerable<Frame> group,bool scroll=true,bool gesture=false)
         {
             binding=true;
             try
@@ -121,7 +122,43 @@ namespace RawDesk
                 }
             }
             finally { binding=false; }
-            DisplaySelection(pos,scroll);
+            DisplayGroup(pos,scroll,gesture);
+        }
+
+        int GroupFocus(int pos)
+        {
+            if(!edit || pos<0 || strip.SelectedItems.Count<2) return pos;
+            var target=visible[pos];
+            var active=current!=null && strip.SelectedItems.Contains(current)?current:target;
+            if(!active.IsRaf)
+                active=target.IsRaf?target:strip.SelectedItems.Cast<Frame>().FirstOrDefault(f=>f.IsRaf)??active;
+            if(active==target) return pos;
+            if(index>=0 && index<visible.Count && visible[index]==active) return index;
+            return visible.IndexOf(active);
+        }
+
+        bool EnsureCurrentRaf()
+        {
+            int focus=GroupFocus(index);
+            if(focus==index) return false;
+            selectionAnchor=selectionEnd=focus;
+            DisplaySelection(focus);
+            return true;
+        }
+
+        void DisplayGroup(int pos,bool scroll,bool gesture)
+        {
+            selectionEnd=pos;
+            int focus=GroupFocus(pos);
+            if(scroll && pos>=0) strip.ScrollIntoView(visible[pos]);
+            if(edit && gesture && focus>=0 && focus==index && visible[focus]==current)
+            {
+                // Only the selection changed. Leave image loading, zoom and USB preview alone.
+                deleteOnRelease=false;
+                UpdateBars();
+                return;
+            }
+            DisplaySelection(focus,false);
         }
 
         void Rebind(int pos,Frame[] retain=null)
