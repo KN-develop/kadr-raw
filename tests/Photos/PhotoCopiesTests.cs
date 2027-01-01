@@ -73,6 +73,9 @@ namespace RawDesk
                 var window=shell.Win;
                 window.ShowInTaskbar=false; window.ShowActivated=false;
                 window.WindowStartupLocation=WindowStartupLocation.Manual; window.Left=-16000; window.Top=-16000;
+                // Small runner desktops default to maximized windows, which WPF
+                // cannot show without activating. Match the other offscreen tests.
+                window.WindowState=WindowState.Normal; window.Width=1200; window.Height=780;
                 window.Show();
                 var list=shell.Q<ListBox>("Strip");
                 shell.OpenFolder(folder,null);
