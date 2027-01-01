@@ -87,7 +87,7 @@ namespace RawDesk
             {
                 var dialog=shell.Win.OwnedWindows.Cast<Window>().Single();
                 var panel=(StackPanel)dialog.Content;
-                var box=panel.Children.OfType<CheckBox>().Single();
+                var box=(CheckBox)LogicalTreeHelper.FindLogicalNode(panel,"ConfirmDeletion");
                 Check((string)box.Content=="Подтверждать удаление фотографий" && box.IsChecked==false,"Settings initial value");
                 box.IsChecked=true;
                 shown=true;

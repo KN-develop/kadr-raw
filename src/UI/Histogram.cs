@@ -20,14 +20,16 @@ namespace RawDesk
         {
             histogramPoint=null;
             histogramBitmap=null;
-            if(fullscreen || (edit && State.InfoCollapsed)) return;
-            var canvas=Q<Canvas>(edit?"InfoHistogram":"Histogram"); canvas.Children.Clear();
+            bool info=edit || Editing;
+            if(fullscreen || (info && State.InfoCollapsed)) return;
+            var canvas=Q<Canvas>(info?"InfoHistogram":"Histogram"); canvas.Children.Clear();
             double w=canvas.ActualWidth,h=canvas.ActualHeight;
             // The crop editor shows the whole frame, including areas outside the saved crop.
             bool rendered=proof!=null && (Cropping?CropSource:shownSource)==proof;
-            var hist=Cropping?(displayedWarp!=null?displayedWarp.Histogram:rendered?proofHistogram:local.Hist):shownHistogram;
-            Show(edit?"InfoNoData":"NoData",hist==null);
-            if(edit) T("HistogramSource").Text=hist==null?"":rendered?L.T("Предпросмотр"):current.PreviewTitle;
+            var hist=Cropping?(displayedWarp!=null?displayedWarp.Histogram:rendered?proofHistogram:
+                adjustedCropSource!=null && !comparing?adjustedCropHistogram:local.Hist):shownHistogram;
+            Show(info?"InfoNoData":"NoData",hist==null);
+            if(info) T("HistogramSource").Text=hist==null || current==null?"":rendered?L.T("Предпросмотр"):current.PreviewTitle;
             if(w<=0 || h<=0) return;
             for(int i=1;i<4;i++) canvas.Children.Add(new Line{X1=w*i/4,X2=w*i/4,Y2=h,Stroke=Ink("#2B2D31")});
             if(hist==null) return;

@@ -75,9 +75,9 @@ namespace RawDesk
                     uint size = InspectInfo(info);
                     byte[] image = camera.Read(GetObject, handle);
                     VerifyJpeg(image, size, requested, testedModel);
-                    if(crop!=null && !crop.IsEmpty)
+                    if(crop!=null && crop.ChangesPixels)
                     {
-                        progress(L.T("Кадрирование JPEG…"));
+                        progress(L.T("Применение правок…"));
                         image=CropRenderer.Jpeg(image,crop);
                         VerifyJpeg(image, (uint)image.Length, JpegSize.Cropped, testedModel);
                     }

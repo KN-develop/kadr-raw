@@ -205,6 +205,36 @@
     </ControlTemplate></Setter.Value>
    </Setter>
   </Style>
+  <Style x:Key="editSlider" TargetType="Slider">
+   <Setter Property="Height" Value="17"/>
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="IsMoveToPointEnabled" Value="True"/>
+   <Setter Property="IsSnapToTickEnabled" Value="True"/>
+   <Setter Property="Template"><Setter.Value>
+    <ControlTemplate TargetType="Slider">
+     <Grid Background="Transparent">
+      <Border Margin="4,0" Background="{TemplateBinding Background}" Height="3" CornerRadius="1.5"/>
+      <Track x:Name="PART_Track">
+       <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Opacity="0" Focusable="False"/></Track.DecreaseRepeatButton>
+       <Track.Thumb>
+        <Thumb Focusable="False" Width="12" Height="15">
+         <Thumb.Template>
+          <ControlTemplate TargetType="Thumb">
+           <Ellipse Width="11" Height="11" Fill="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Slider}}" Stroke="#141518" StrokeThickness="1.1"/>
+          </ControlTemplate>
+         </Thumb.Template>
+        </Thumb>
+       </Track.Thumb>
+       <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Opacity="0" Focusable="False"/></Track.IncreaseRepeatButton>
+      </Track>
+     </Grid>
+     <ControlTemplate.Triggers>
+      <Trigger Property="IsKeyboardFocused" Value="True"><Setter Property="Background" Value="{StaticResource gold}"/></Trigger>
+      <Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value=".38"/></Trigger>
+     </ControlTemplate.Triggers>
+    </ControlTemplate>
+   </Setter.Value></Setter>
+  </Style>
   <Style TargetType="ScrollBar">
    <Setter Property="Width" Value="10"/>
    <Setter Property="Template"><Setter.Value>
@@ -231,6 +261,7 @@
   </Grid.RowDefinitions>
   <Border x:Name="Header" Background="#202125" BorderBrush="#0D0E10" BorderThickness="0,0,0,1" Padding="21,11,16,11">
    <Grid>
+    <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
     <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
      <Viewbox Width="29" Height="29" Margin="0,0,11,0">
       <Path x:Name="Logo" Fill="#FFB448" Data="M8.58,2.05 L23.42,2.05 21.98,13.58 17.78,9.80 Z M24.37,2.60 L31.79,15.45 21.08,19.97 22.26,14.44 Z M31.79,16.55 L24.37,29.40 15.10,22.39 20.48,20.64 Z M23.42,29.95 L8.58,29.95 10.02,18.42 14.22,22.20 Z M7.63,29.40 L0.21,16.55 10.92,12.03 9.74,17.56 Z M0.21,15.45 L7.63,2.60 16.90,9.61 11.52,11.36 Z" />
@@ -238,7 +269,7 @@
      <TextBlock Text="KADR" FontSize="18" FontWeight="Bold" VerticalAlignment="Center"/>
      <TextBlock Text="RAW" Foreground="{StaticResource gold}" FontSize="18" FontWeight="Light" Margin="5,0,0,0" VerticalAlignment="Center"/>
     </StackPanel>
-    <Border Background="#141518" CornerRadius="7" HorizontalAlignment="Center" Padding="3">
+    <Border Grid.Column="1" Background="#141518" CornerRadius="7" HorizontalAlignment="Center" Padding="3">
      <StackPanel Orientation="Horizontal">
       <Button x:Name="Cull" Padding="21,6" ToolTip="Отбор · F2">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xECA5;" Margin="0,0,9,0"/><TextBlock Text="Отбор"/></StackPanel>
@@ -246,9 +277,12 @@
       <Button x:Name="Convert" Padding="21,6" ToolTip="Конвертация · F3">
        <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE9E9;" Margin="0,0,9,0"/><TextBlock Text="Конвертация"/></StackPanel>
       </Button>
+      <Button x:Name="Editing" Visibility="Collapsed" Padding="21,6" ToolTip="Редактирование · F4">
+       <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE70F;" Margin="0,0,9,0"/><TextBlock Text="Редактирование"/></StackPanel>
+      </Button>
      </StackPanel>
     </Border>
-    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right">
      <Button x:Name="Connect" Style="{StaticResource flat}" ToolTip="Проверить подключение камеры">
       <StackPanel Orientation="Horizontal"><TextBlock Style="{StaticResource icon}" Text="&#xE722;" Margin="0,0,8,0"/><TextBlock x:Name="Usb" Text="Проверить USB"/></StackPanel>
      </Button>
@@ -482,6 +516,12 @@
    <GridSplitter x:Name="RightDivider" Grid.Column="3" Style="{StaticResource panelDivider}" ToolTip="Изменить ширину правой панели"/>
    <Border x:Name="Inspector" Grid.Column="4" Background="#222327">
     <DockPanel>
+     <Border x:Name="EditRail" DockPanel.Dock="Right" Width="46" Background="#1B1C20" BorderBrush="#37393E"
+             BorderThickness="1,0,0,0" Visibility="Collapsed">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <StackPanel x:Name="EditTools" Margin="0,7"/>
+      </ScrollViewer>
+     </Border>
      <Border x:Name="DeletePanel" DockPanel.Dock="Bottom" Background="#25262A" BorderBrush="#393B40" BorderThickness="0,1,0,0" Padding="15,10">
       <StackPanel>
       <Button x:Name="CheckIntegrity" HorizontalContentAlignment="Stretch" Margin="0,0,0,7"
@@ -518,7 +558,7 @@
      </Border>
      <Border x:Name="GeometryPanel" DockPanel.Dock="Bottom" BorderBrush="#393B40" BorderThickness="0,1,0,0" Background="#25262A" Padding="15,10,15,0">
       <StackPanel>
-       <UniformGrid Columns="2" Margin="-3,0">
+       <UniformGrid x:Name="GeometryShortcuts" Columns="2" Margin="-3,0">
         <Button x:Name="CropButton" Padding="4,4" Margin="3,0" FontSize="12" ToolTip="Кадрировать и выровнять снимок · C">
          <StackPanel Orientation="Horizontal">
           <Path Data="M0,3.5 L10.5,3.5 10.5,14 M3.5,0 L3.5,10.5 14,10.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
@@ -529,6 +569,21 @@
          <StackPanel Orientation="Horizontal">
           <Path Data="M3,2 L12,0 15,14 0,12 Z M7.5,1 L7.5,13 M1.5,7 L13.5,7" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.25" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <TextBlock Text="Перспектива"/>
+         </StackPanel>
+        </Button>
+       </UniformGrid>
+       <UniformGrid x:Name="PhotoTransfer" Columns="2" Margin="-3,6" Visibility="Collapsed">
+        <Button x:Name="CopyPhotoEdits" Padding="3,4" Margin="3,0" FontSize="12"
+                ToolTip="Копировать фотокоррекции текущего кадра без геометрии · Ctrl+Shift+C">
+         <StackPanel Orientation="Horizontal">
+          <TextBlock Style="{StaticResource icon}" Text="&#xE8C8;" Margin="0,0,6,0" FontSize="13"/>
+          <TextBlock Text="Копировать"/>
+         </StackPanel>
+        </Button>
+        <Button x:Name="PastePhotoEdits" Padding="3,4" Margin="3,0" FontSize="12" ToolTip="Вставить настройки · Ctrl+Shift+V">
+         <StackPanel Orientation="Horizontal">
+          <TextBlock Style="{StaticResource icon}" Text="&#xE77F;" Margin="0,0,6,0" FontSize="13"/>
+          <TextBlock x:Name="PastePhotoCaption" Text="Вставить"/>
          </StackPanel>
         </Button>
        </UniformGrid>
@@ -547,6 +602,31 @@
       </DockPanel>
      </Border>
      <Grid>
+     <DockPanel x:Name="AdjustmentPane" Visibility="Collapsed">
+      <Border DockPanel.Dock="Top" BorderThickness="0,0,0,1" BorderBrush="#393B40" Background="#25262A" Padding="10,7">
+       <DockPanel>
+        <Button x:Name="RedoAdjustment" DockPanel.Dock="Right" Style="{StaticResource flat}" Padding="8,4"
+                ToolTip="Повторить правку · Ctrl+Y" AutomationProperties.Name="Повторить правку">
+         <TextBlock Style="{StaticResource icon}" Text="&#xE7A6;"/>
+        </Button>
+        <Button x:Name="UndoAdjustment" DockPanel.Dock="Right" Style="{StaticResource flat}" Padding="8,4"
+                ToolTip="Отменить правку · Ctrl+Z" AutomationProperties.Name="Отменить правку">
+         <TextBlock Style="{StaticResource icon}" Text="&#xE7A7;"/>
+        </Button>
+        <Button x:Name="EditPresets" Content="Пресеты" FontSize="12" Padding="7,4" Margin="0,0,6,0"
+                ToolTip="Пресеты Lightroom · Импорт и экспорт"/>
+        <Button x:Name="CompareEdits" HorizontalAlignment="Left" FontSize="12" ToolTip="Удерживайте, чтобы сравнить с оригиналом · Пробел" Padding="6,4">
+         <StackPanel Orientation="Horizontal">
+          <Path Data="M0,1 H15 V13 H0 Z M7.5,-1 V15" Stroke="#CFD2D8" StrokeThickness="1.2" Margin="0,0,8,0" VerticalAlignment="Center"/>
+          <TextBlock Text="До / после"/>
+         </StackPanel>
+        </Button>
+       </DockPanel>
+      </Border>
+      <ScrollViewer x:Name="AdjustmentScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+       <StackPanel x:Name="AdjustmentSections"/>
+      </ScrollViewer>
+     </DockPanel>
      <ScrollViewer x:Name="CropPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="16,15,16,16">
        <Border Background="#16171A" CornerRadius="6" Padding="3" Margin="0,0,0,11">
@@ -745,7 +825,7 @@
     </Style></ListBox.ItemContainerStyle>
    </ListBox>
   </Border>
-  <Border x:Name="DeleteShield" Grid.RowSpan="5" Background="Transparent" Visibility="Collapsed"/>
+  <Border x:Name="BatchShield" Grid.RowSpan="5" Background="Transparent" Visibility="Collapsed"/>
   <Border x:Name="StatusBar" Grid.Row="5" Padding="18,6" Background="#18191C" BorderBrush="#33353B" BorderThickness="0,1,0,0">
    <StackPanel>
    <DockPanel x:Name="RafCheckPanel" Visibility="Collapsed" Margin="0,0,0,5">

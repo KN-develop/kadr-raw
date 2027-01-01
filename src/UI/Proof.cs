@@ -135,10 +135,15 @@ namespace RawDesk
         void UpdateProofBadge()
         {
             bool pending=readingProof || proofDelay.IsEnabled || (runningProof!=null && !runningProof.Discard);
-            Show("ResetProof",proof!=null || pending);
+            Show("ResetProof",!Editing && (proof!=null || pending));
             if(current==null) return;
             string source=current.PreviewTitle;
-            if(proof!=null && shownSource==proof)
+            if(Editing)
+            {
+                if(comparing) source=L.T("До коррекции");
+                else if(local!=null && local.Crop.Edits.ChangesPixels) source+="   ·   "+L.T("С коррекцией");
+            }
+            else if(proof!=null && shownSource==proof)
             {
                 string title=proofFast?L.T("Быстрое превью"):L.T("Предпросмотр");
                 source=pending?L.F("{0}   ·   Обновление…",title):

@@ -187,6 +187,7 @@ namespace RawDesk
         {
             B("PasteImages").IsEnabled=CanPasteImages;
             int count=strip.SelectedItems.Count;
+            if(Editing) UpdatePhotoTransfer(count);
             int raws=strip.SelectedItems.Cast<Frame>().Count(f=>f.IsRaf);
             bool many=count>1;
             B("SelectAll").IsEnabled=visible.Count>0 && count<visible.Count;

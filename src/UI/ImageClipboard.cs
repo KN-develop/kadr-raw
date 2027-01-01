@@ -30,6 +30,15 @@ namespace RawDesk
 
         internal bool FileShortcut(Key key,ModifierKeys modifiers,bool repeat)
         {
+            if(Editing && modifiers==(ModifierKeys.Control|ModifierKeys.Shift) && (key==Key.C || key==Key.V))
+            {
+                if(!repeat && CanTransferEdits)
+                {
+                    if(key==Key.C) CopyPhotoEdits(current);
+                    else PastePhotoEdits(SelectedFrames());
+                }
+                return true;
+            }
             if(modifiers!=ModifierKeys.Control || (key!=Key.C && key!=Key.V)) return false;
             if(!repeat)
             {

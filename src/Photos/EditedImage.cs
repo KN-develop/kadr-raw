@@ -12,9 +12,9 @@ namespace RawDesk
     {
         enum Format { Jpeg, Png, Bmp, Tiff }
 
-        static Format Output(Frame frame)
+        static Format Output(Frame frame,bool allowRafPreview=false)
         {
-            if(frame.IsJpeg || (frame.IsRaw && !frame.IsRaf)) return Format.Jpeg;
+            if(frame.IsJpeg || (frame.IsRaw && (!frame.IsRaf || allowRafPreview))) return Format.Jpeg;
             switch(frame.Kind)
             {
                 case "PNG": return Format.Png;
@@ -34,9 +34,9 @@ namespace RawDesk
             do { next=stem+"-"+(++number).ToString(CultureInfo.InvariantCulture)+extension; } while(Taken(next));
             return next;
         }
-        internal static string NextPath(Frame frame)
+        internal static string NextPath(Frame frame,bool allowRafPreview=false)
         {
-            Output(frame);
+            Output(frame,allowRafPreview);
             int number=0;
             return NextPath(frame,ref number);
         }
@@ -169,7 +169,7 @@ namespace RawDesk
             if(!SingleImage(input,decoder)) return false;
             var source=decoder.Frames[0];
             if(source.Format==PixelFormats.Cmyk32 || (decoder is BmpBitmapDecoder && CropRenderer.HasAlpha(source))) return false;
-            if(HighDepth(source.Format) && (crop.Angle!=0 || !crop.Perspective.IsIdentity)) return false;
+            if(HighDepth(source.Format) && (crop.Angle!=0 || !crop.Perspective.IsIdentity || crop.Edits.ChangesPixels)) return false;
             if(decoder is TiffBitmapDecoder)
             {
                 // Sub-IFDs, DNG tags and Photoshop layers may contain other images
@@ -269,9 +269,9 @@ namespace RawDesk
                 image.CopyPixels(new Int32Rect(0,y,width,Math.Min(rows,height-y)),buffer,stride,0);
         }
 
-        internal static string Save(Frame frame,Crop crop,bool replace)
+        internal static string Save(Frame frame,Crop crop,bool replace,bool allowRafPreview=false)
         {
-            var format=Output(frame);
+            var format=Output(frame,allowRafPreview);
             if(crop==null) throw new ArgumentNullException("crop");
             string path=Path.GetFullPath(frame.FilePath);
             string temporary=Path.Combine(Path.GetDirectoryName(path),Guid.NewGuid().ToString("N")+".tmp");

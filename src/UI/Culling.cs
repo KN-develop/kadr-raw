@@ -52,6 +52,10 @@ namespace RawDesk
             checkRaf.SelectedIndex=Array.IndexOf(checkOptions,State.CheckRafOnOpen);
             var checkRow=Field(L.T("Проверка RAF при открытии папки"),checkRaf,232);
             checkRow.Margin=new Thickness(0,14,0,0); panel.Children.Add(checkRow);
+            var experimental=new CheckBox { Name="ExperimentalFeatures", Content=L.T("Включить экспериментальные функции"),
+                IsChecked=State.ExperimentalFeatures, Margin=new Thickness(0,12,0,0),
+                IsEnabled=!busy && !ApplyingPhotoEdits && !readingImageSave && !(Editing && Cropping) };
+            panel.Children.Add(experimental);
             panel.Children.Add(SeparatorLine());
             panel.Children.Add(Text(L.T("Удаление фотографий"),17));
             var confirm=new CheckBox { Name="ConfirmDeletion", Content=L.T("Подтверждать удаление фотографий"),
@@ -95,8 +99,16 @@ namespace RawDesk
             bool? checkOnOpen=checkOptions[checkRaf.SelectedIndex];
             int gbLimit=sizes[limit.SelectedIndex];
             bool limitChanged=State.ProofCacheGB!=gbLimit;
-            if(!limitChanged && State.CheckRafOnOpen==checkOnOpen &&
+            bool enable=experimental.IsChecked==true;
+            if(!limitChanged && State.ExperimentalFeatures==enable && State.CheckRafOnOpen==checkOnOpen &&
                 State.SkipDeleteConfirmation==(confirm.IsChecked!=true) && next==L.Language) return;
+            if(!enable && Editing)
+            {
+                Mode(WorkspaceMode.Cull);
+                if(Editing) return; // Could not save pending adjustments.
+            }
+            State.ExperimentalFeatures=enable;
+            Show("Editing",enable);
             State.CheckRafOnOpen=checkOnOpen;
             State.SkipDeleteConfirmation=confirm.IsChecked!=true;
             State.Language=next;
@@ -265,6 +277,7 @@ namespace RawDesk
         async void DeletePhotos(Frame[] files)
         {
             if(!CanDeletePhotos || files.Length==0 || (edit && files.Any(f=>!f.IsJpeg))) return;
+            if(!CommitAdjustments()) return;
             bool develop=edit;
             var selection=SelectedFrames();
             int first=visible.IndexOf(files[0]);
@@ -323,7 +336,7 @@ namespace RawDesk
                 if(batch)
                 {
                     bar.IsIndeterminate=false; bar.Maximum=files.Length;
-                    Show("DeleteShield",true); Show("StatusBar",true);
+                    Show("BatchShield",true); Show("StatusBar",true);
                     Busy(true,true);
                     DeleteProgress(files,0);
                     await RunDeletion(move);
@@ -340,7 +353,7 @@ namespace RawDesk
                 deleting=false;
                 if(batch)
                 {
-                    Show("DeleteShield",false); Show("StatusBar",!fullscreen);
+                    Show("BatchShield",false); Show("StatusBar",!fullscreen);
                     bar.Value=0; bar.IsIndeterminate=true;
                     Busy(false,false);
                 }

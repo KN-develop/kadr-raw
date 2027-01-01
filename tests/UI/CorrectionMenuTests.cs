@@ -130,6 +130,7 @@ namespace RawDesk
         static void PerspectivePaste(Shell shell,Frame source,Frame target)
         {
             var original=new Crop { Left=.125,Top=.25,Width=.5,Height=.5,Turns=1,FlipY=true,Angle=3,Aspect="" };
+            original.Edits["Exposure"]=-.75;
             CropStore.Save(target.FilePath,original);
             var guides=new Perspective { Mode=PerspectiveMode.Guided, Vertical=22,Horizontal=-7,Rotate=1.5,
                 Lines=new[]{new GuideLine(.125,.25,.25,.75,true)} };
@@ -137,6 +138,7 @@ namespace RawDesk
             Run(shell,RightClick(shell,source),"CopyAdjustments");
             var combined=new Crop { Left=.25,Top=.125,Width=.5,Height=.5,Turns=2,FlipX=true,FlipY=true,Aspect="",
                 Perspective=new Perspective { Mode=PerspectiveMode.Full,A=.125,Projection=15 } };
+            combined.Edits["Temperature"]=30;
             CropStore.Save(source.FilePath,combined); // Must not change the copied snapshot.
             Run(shell,RightClick(shell,target),"PasteAdjustments",dialog=>
             {
@@ -149,6 +151,7 @@ namespace RawDesk
             });
             CheckCrop(shell,32,48);
             var result=CropStore.Read(target.FilePath);
+            Require(result.Edits.Same(original.Edits),"Perspective paste cleared destination photo edits");
             Require(result.Turns==1 && result.FlipY && !result.FlipX && result.Angle==3 && result.Left==.125 &&
                 result.Top==.25 && result.Aspect=="" && result.Perspective.Lines.SequenceEqual(guides.Lines) &&
                 result.Perspective.Vertical==22,"Perspective-only paste changed framing or displayed axes");
@@ -162,6 +165,7 @@ namespace RawDesk
             });
             CheckCrop(shell,48,32);
             result=CropStore.Read(target.FilePath);
+            Require(result.Edits.Same(original.Edits),"Crop paste replaced destination photo edits");
             var p=result.Perspective;
             // From one turn + flip Y to two turns + both flips, (x,y) becomes (1-y,1-x).
             Require(result.Turns==2 && result.FlipX && result.FlipY && result.Top==.125 && result.Angle==0 &&
@@ -177,6 +181,7 @@ namespace RawDesk
                 Toggle(perspective);
             });
             result=CropStore.Read(target.FilePath);
+            Require(result.Edits.IsEmpty,"Combined geometry paste also applied source photo edits");
             Require(result.Turns==2 && result.FlipX && result.FlipY && result.Width==.5 && result.Left==.25 &&
                 result.Perspective.Mode==PerspectiveMode.Full && result.Perspective.A==.125 &&
                 result.Perspective.Projection==15 && result.Perspective.Lines.Length==0 &&

@@ -178,7 +178,7 @@ namespace RawDesk
             cache=new ImageCache(Win.Dispatcher) { Ready=Display };
             SetupProofDelay();
             InitializeControls();
-            Mode(false); Filter(-1);
+            Mode(WorkspaceMode.Cull); Filter(-1);
         }
 
         void InitializeControls()
@@ -188,7 +188,10 @@ namespace RawDesk
             Click("Open",Choose);
             Click("PasteImages",PasteImages);
             Click("Start",delegate { if(current==null && visible.Count>0) Select(0); else if(current==null && HasFilters) Filter(-1); else Choose(); });
-            Click("Cull",delegate { Mode(false); }); Click("Convert",delegate { Mode(true); });
+            Click("Cull",delegate { Mode(WorkspaceMode.Cull); });
+            Click("Convert",delegate { Mode(WorkspaceMode.Convert); });
+            Show("Editing",State.ExperimentalFeatures);
+            Click("Editing",delegate { Mode(WorkspaceMode.Editing); });
             Click("Prev",delegate { Move(-1); }); Click("Next",delegate { Move(1); });
             Click("Fit",delegate { Zoom(0); }); Click("Actual",delegate { Zoom(1); }); Click("Fullscreen",Fullscreen);
             Click("DeletePhoto",DeletePhoto);
@@ -208,6 +211,7 @@ namespace RawDesk
             strip=Q<ListBox>("Strip"); picture=Q<Image>("Picture"); stage=Q<Grid>("Stage");
             SetSelectionControls();
             SetViewer(); SetCropControls(); MakeFilters(); SetPanelLayout(); SetFolderPanel(); MakeLabels(); MakeEditor();
+            SetAdjustmentControls();
         }
 
         bool stateDirty, marksDirty, presetsDirty;
@@ -225,6 +229,7 @@ namespace RawDesk
             saving.Stop();
             try
             {
+                FlushAdjustments();
                 frameEdits.Flush();
                 if(marksDirty && !string.IsNullOrEmpty(State.Folder))
                 {
@@ -245,7 +250,12 @@ namespace RawDesk
         Frame[] hiddenRaws;
         Dictionary<string,int> marks=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         int index=-1, folderRequest;
-        bool edit,binding,readingFolder;
+        enum WorkspaceMode { Cull, Convert, Editing }
+        WorkspaceMode mode;
+        // The camera recipe editor is specific to Convert.
+        bool edit { get { return mode==WorkspaceMode.Convert; } }
+        bool Editing { get { return mode==WorkspaceMode.Editing; } }
+        bool binding,readingFolder;
         Frame current;
         readonly List<Button> tags=new List<Button>();
         readonly List<TextBlock> metadata=new List<TextBlock>();
@@ -265,9 +275,9 @@ namespace RawDesk
         }
         internal async void OpenFolder(string folder, string target)
         {
-            if(deleting) return;
+            if(deleting || ApplyingPhotoEdits) return;
             if (!Flush()) { SyncFolderTree(); return; }
-            if(edit && target!=null && Frame.CullOnly(target)) Mode(false);
+            if(edit && target!=null && Frame.CullOnly(target)) Mode(WorkspaceMode.Cull);
             treeRequest++;
             int request=++folderRequest;
             CancelRafCheck();
@@ -283,6 +293,7 @@ namespace RawDesk
                 var list=await Task.Run(()=>Frame.List(dir,thumbs));
                 if(request!=folderRequest) return;
                 thumbs.FastProof=State.FastProof;
+                thumbs.LocalPreview=Editing;
                 if(!Flush()) { T("PathTitle").Text=State.Folder; SyncFolderTree(); return; }
                 var labelPath=Store.Labels(dir);
                 var loaded=File.Exists(labelPath)?new Dictionary<string,int>(Store.Read<Dictionary<string,int>>(labelPath),StringComparer.OrdinalIgnoreCase):
@@ -454,18 +465,31 @@ namespace RawDesk
             if(!busy) T("Status").Text=edit?(current!=null && current.IsRaster?
                 current.PreviewTitle+"   ·   "+current.Name:"JPEG Fine   ·   L 3:2   ·   sRGB     /     "+L.T("Камера FUJIFILM по USB")):
                 L.T("Отбор без камеры")+(frames.Count>0?"    ·    "+L.F("С меткой  {0} из {1}",frames.Count-rawTotals[0]-jpegTotals[0],frames.Count):"");
-            if(!busy && strip.SelectedItems.Count>1 && (!edit || (current!=null && current.IsRaf)))
+            if(!busy && Editing)
+                T("Status").Text=strip.SelectedItems.Count>1?L.T("Пресеты действуют на выделение, ползунки — на текущий кадр"):
+                    current!=null && current.IsRaw?L.T("Редактирование превью RAW   ·   Сохранение в JPEG"):L.T("Редактирование без камеры");
+            else if(!busy && strip.SelectedItems.Count>1 && (!edit || (current!=null && current.IsRaf)))
                 T("Status").Text=edit?L.T("Коррекция применяется только к выделенным RAF"):L.T("Метки и удаление применяются ко всем выделенным файлам");
         }
         static string EditorKeys { get { return L.T("Enter  Проявить      Shift+Enter  Предпросмотр      Пробел  Сравнить      C  Кадрировать"); } }
         static string CullKeys { get { return L.T("← →  Кадры      6–9, 5  Метки      0  Снять      Del  В корзину      F1  Справка"); } }
-        void Mode(bool convert,bool restoring=false)
+        void Mode(WorkspaceMode next,bool restoring=false)
         {
+            if(next==WorkspaceMode.Editing && !State.ExperimentalFeatures) return;
+            if(Editing && !CommitAdjustments()) return;
             deleteOnRelease=false;
             if(correctionMenu!=null) correctionMenu.IsOpen=false;
+            CancelEditPicker();
+            Compare(false);
             CloseCrop();
-            bool changed=edit!=convert;
-            edit=convert;
+            bool wasEditing=Editing,wasConverting=edit;
+            mode=next;
+            if(wasEditing!=Editing && frames.Count>0)
+            {
+                frames[0].Queue.LocalPreview=Editing;
+                foreach(var frame in frames) if(frame.IsRaf) frame.Queue.Invalidate(frame);
+            }
+            bool changed=edit!=wasConverting;
             SetRawFilterTitle();
             bool emptyRoll=frames.Count==0;
             bool clearDamage=edit && fileFilter==FileFilter.Damaged;
@@ -483,16 +507,23 @@ namespace RawDesk
                 if(!EnsureCurrentRaf()) OpenFrameEditor();
             }
             else if(edit) Sync();
-            Show("SelectPane",!edit); Show("DeletePanel",!edit); Show("EditPane",edit); Show("ExportPanel",edit);
+            Show("SelectPane",!edit && !Editing); Show("DeletePanel",!edit && !Editing);
+            Show("EditPane",edit); Show("ExportPanel",edit);
+            Show("OptionsScroll",!Editing);
+            Show("EditRail",Editing);
+            if(Editing) EnsureAdjustmentTools();
             UpdatePanels();
             Q<ScrollViewer>("OptionsScroll").ScrollToHome();
-            B("Cull").Background=edit?Brushes.Transparent:Ink("#3C3E44");
-            B("Convert").Background=!edit?Brushes.Transparent:Ink("#3C3E44");
-            B("Cull").Foreground=edit?Muted:Gold;
-            B("Convert").Foreground=!edit?Muted:Gold;
+            foreach(var name in new[]{"Cull","Convert","Editing"})
+            {
+                bool selected=name==mode.ToString();
+                B(name).Background=selected?Ink("#3C3E44"):Brushes.Transparent;
+                B(name).Foreground=selected?Gold:Muted;
+            }
             if(!edit) T("Keys").Text=CullKeys;
             if(!edit) CancelQueuedProof();
             UpdateBars();
+            if(wasEditing!=Editing) { zoomOwner=null; RefreshImage(); }
             if(!restoring && edit && started && !cameraChecked && !busy && (current==null || current.IsRaf)) LoadCamera(true);
         }
     }

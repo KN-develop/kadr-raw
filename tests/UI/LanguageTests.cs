@@ -18,7 +18,7 @@ namespace RawDesk
         {
             shell.Q<Button>(name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
-        static void SelectLanguage(Shell shell,int index,bool save=true)
+        internal static void SelectLanguage(Shell shell,int index,bool save=true)
         {
             bool shown=false;
             shell.Win.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(delegate

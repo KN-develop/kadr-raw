@@ -100,7 +100,7 @@ namespace RawDesk
             UpdateStripVisibility();
             if(current!=null) SetSelection(index,selected);
             else ShowEmptyViewer();
-            Mode(edit,true);
+            Mode(mode,true);
             DisplayInfo();
             RefreshImage();
             if(current!=null && local!=null && local.Image==null && proof==null)

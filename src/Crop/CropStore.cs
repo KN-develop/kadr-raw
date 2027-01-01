@@ -11,9 +11,9 @@ namespace RawDesk
     {
         static readonly XNamespace Xmp="adobe:ns:meta/", Rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#",
             Kadr="urn:kadrraw:crop/";
-        const string Tool="Kadr RAW", CropVersion="1", PerspectiveVersion="2";
+        const string Tool="Kadr RAW", CropVersion="1", PerspectiveVersion="2", EditVersion="3";
         const int Limit=16*1024;
-        static string Invalid { get { return L.T("Файл кадрирования повреждён или имеет неподдерживаемый формат."); } }
+        static string Invalid { get { return L.T("Файл правок повреждён или имеет неподдерживаемый формат."); } }
 
         const string Extension=".kadr.xmp";
         internal static string PathFor(string rawPath)
@@ -27,7 +27,7 @@ namespace RawDesk
             if(c==null || !(c.Left>=0 && c.Left<1 && c.Top>=0 && c.Top<1 &&
                 c.Width>0 && c.Height>0 && c.Left+c.Width<=1 && c.Top+c.Height<=1 &&
                 c.Angle>=-45 && c.Angle<=45 && c.Turns>=0 && c.Turns<=3) ||
-                c.Aspect==null || c.Aspect.Length>32 || c.Perspective==null || !c.Perspective.Valid)
+                c.Aspect==null || c.Aspect.Length>32 || c.Perspective==null || !c.Perspective.Valid || c.Edits==null)
                 throw new InvalidDataException(L.T("Проверьте границы, угол и пропорции кадрирования."));
             try { XmlConvert.VerifyXmlChars(c.Aspect); }
             catch(XmlException e) { throw new InvalidDataException(L.T("Некорректное название пропорций."),e); }
@@ -55,14 +55,18 @@ namespace RawDesk
         static XElement Document(FileInfo raw,Crop c)
         {
             bool perspective=!c.Perspective.IsDefault;
+            string values=c.Edits.Serialize();
+            // Geometry-only files remain readable by earlier Kadr versions.
+            string version=values.Length!=0?EditVersion:perspective?PerspectiveVersion:CropVersion;
             var data=new XElement(Rdf+"Description",
                 new XAttribute(Rdf+"about",""),new XAttribute(XNamespace.Xmlns+"kadr",Kadr.NamespaceName),
-                new XAttribute(Kadr+"Version",perspective?PerspectiveVersion:CropVersion),
+                new XAttribute(Kadr+"Version",version),
                 new XAttribute(Kadr+"RawLength",raw.Length),new XAttribute(Kadr+"RawWriteUtcTicks",raw.LastWriteTimeUtc.Ticks),
                 new XAttribute(Kadr+"Left",c.Left),new XAttribute(Kadr+"Top",c.Top),
                 new XAttribute(Kadr+"Width",c.Width),new XAttribute(Kadr+"Height",c.Height),
                 new XAttribute(Kadr+"Angle",c.Angle),new XAttribute(Kadr+"Turns",c.Turns),
                 new XAttribute(Kadr+"FlipX",c.FlipX),new XAttribute(Kadr+"FlipY",c.FlipY),new XAttribute(Kadr+"Aspect",c.Aspect));
+            if(version==EditVersion) data.Add(new XElement(Kadr+"Adjustments",new XAttribute(Kadr+"Values",values)));
             if(perspective) data.Add(PerspectiveData(c.Perspective));
             return new XElement(Xmp+"xmpmeta",new XAttribute(XNamespace.Xmlns+"x",Xmp.NamespaceName),
                 new XAttribute(Xmp+"xmptk",Tool),new XElement(Rdf+"RDF",new XAttribute(XNamespace.Xmlns+"rdf",Rdf.NamespaceName),data));
@@ -94,9 +98,11 @@ namespace RawDesk
                 (double)line.Attribute(Kadr+"X2"),(double)line.Attribute(Kadr+"Y2"),(bool)line.Attribute(Kadr+"Vertical"));
         }
 
-        static void ReadPerspective(XElement data,Perspective p)
+        static void ReadPerspective(XNode node,Perspective p)
         {
-            var item=Only(Only(data,Kadr+"Perspective"),Rdf+"Description",
+            var element=Exact(node,Kadr+"Perspective");
+            if(element.NextNode!=null) throw new InvalidDataException(Invalid);
+            var item=Only(element,Rdf+"Description",
                 Kadr+"Mode",Kadr+"A",Kadr+"B",Kadr+"P",Kadr+"Q",Kadr+"Vertical",Kadr+"Horizontal",
                 Kadr+"Rotate",Kadr+"Aspect",Kadr+"Scale",Kadr+"OffsetX",Kadr+"OffsetY",Kadr+"Projection",Kadr+"Constrain");
             string mode=(string)item.Attribute(Kadr+"Mode");
@@ -127,11 +133,11 @@ namespace RawDesk
                     Kadr+"Left",Kadr+"Top",Kadr+"Width",Kadr+"Height",Kadr+"Angle",Kadr+"Turns",Kadr+"FlipX",Kadr+"FlipY",Kadr+"Aspect");
                 string version=(string)data.Attribute(Kadr+"Version");
                 if((string)meta.Attribute(Xmp+"xmptk")!=Tool || (string)data.Attribute(Rdf+"about")!="" ||
-                    (version!=PerspectiveVersion && (version!=CropVersion || data.FirstNode!=null)))
+                    (version!=EditVersion && version!=PerspectiveVersion && (version!=CropVersion || data.FirstNode!=null)))
                     throw new InvalidDataException(Invalid);
                 if(!raw.Exists || raw.Length!=(long)data.Attribute(Kadr+"RawLength") ||
                     raw.LastWriteTimeUtc.Ticks!=(long)data.Attribute(Kadr+"RawWriteUtcTicks"))
-                    throw new InvalidDataException(L.F("Кадрирование относится к другой версии RAF. Проверьте файл {0}.",stream.Name));
+                    throw new InvalidDataException(L.F("Правки относятся к другой версии снимка. Проверьте файл {0}.",stream.Name));
                 var crop=new Crop {
                     Left=(double)data.Attribute(Kadr+"Left"), Top=(double)data.Attribute(Kadr+"Top"),
                     Width=(double)data.Attribute(Kadr+"Width"), Height=(double)data.Attribute(Kadr+"Height"),
@@ -139,7 +145,17 @@ namespace RawDesk
                     FlipX=(bool)data.Attribute(Kadr+"FlipX"), FlipY=(bool)data.Attribute(Kadr+"FlipY"),
                     Aspect=(string)data.Attribute(Kadr+"Aspect")
                 };
-                if(version==PerspectiveVersion) ReadPerspective(data,crop.Perspective);
+                var child=data.FirstNode;
+                if(version==EditVersion)
+                {
+                    var values=Exact(child,Kadr+"Adjustments",Kadr+"Values");
+                    if(values.FirstNode!=null) throw new InvalidDataException(Invalid);
+                    try { crop.Edits=Adjustments.Parse((string)values.Attribute(Kadr+"Values")); }
+                    catch(InvalidDataException e) { throw new InvalidDataException(Invalid,e); }
+                    if(crop.Edits.IsEmpty) throw new InvalidDataException(Invalid);
+                    child=values.NextNode;
+                }
+                if(version==PerspectiveVersion || child!=null) ReadPerspective(child,crop.Perspective);
                 Validate(crop);
                 return crop;
             }
@@ -221,6 +237,7 @@ namespace RawDesk
                     created=true;
                     var options=new XmlWriterSettings { Encoding=new UTF8Encoding(false),OmitXmlDeclaration=true,Indent=true };
                     using(var writer=XmlWriter.Create(file,options)) doc.Save(writer);
+                    if(file.Length>Limit) throw new InvalidDataException(Invalid);
                     file.Flush(true);
                 }
                 if(exists)

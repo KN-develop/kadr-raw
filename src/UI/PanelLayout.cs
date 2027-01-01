@@ -7,7 +7,7 @@ namespace RawDesk
 {
     internal sealed partial class Shell
     {
-        bool LeftCollapsed { get { return edit?State.InfoCollapsed:State.FoldersCollapsed; } }
+        bool LeftCollapsed { get { return edit || Editing?State.InfoCollapsed:State.FoldersCollapsed; } }
 
         void SetPanelLayout()
         {
@@ -24,7 +24,8 @@ namespace RawDesk
             };
             Q<GridSplitter>("LeftDivider").DragCompleted+=SavePanelWidth;
             Q<GridSplitter>("RightDivider").DragCompleted+=SavePanelWidth;
-            Q<Grid>("ContentArea").SizeChanged+=delegate(object sender,SizeChangedEventArgs e)
+            // Fixed side columns can make ContentArea wider than its viewport.
+            Q<Grid>("Root").SizeChanged+=delegate(object sender,SizeChangedEventArgs e)
             {
                 if(e.WidthChanged) FitPanelWidths();
             };
@@ -68,7 +69,7 @@ namespace RawDesk
             var left=columns[0];
             var right=columns[4];
             left.MinWidth=fullscreen?0:LeftCollapsed?38:208;
-            right.MinWidth=fullscreen?0:278;
+            right.MinWidth=fullscreen?0:Editing?324:278;
             if(fullscreen)
             {
                 left.Width=right.Width=new GridLength(0);
@@ -78,7 +79,7 @@ namespace RawDesk
             // Only a drag changes the saved sizes. Fit both panels into a smaller
             // window by reducing the space above their minimum widths proportionally.
             double gaps=Q<GridSplitter>("RightDivider").Width+(LeftCollapsed?0:Q<GridSplitter>("LeftDivider").Width);
-            double space=Math.Max(0,area.ActualWidth-gaps-columns[2].MinWidth-left.MinWidth-right.MinWidth);
+            double space=Math.Max(0,Q<Grid>("Root").ActualWidth-gaps-columns[2].MinWidth-left.MinWidth-right.MinWidth);
             double extraLeft=LeftCollapsed?0:Math.Max(0,State.LeftPanelWidth-left.MinWidth);
             double extraRight=Math.Max(0,State.RightPanelWidth-right.MinWidth);
             double scale=extraLeft+extraRight>space?space/(extraLeft+extraRight):1;

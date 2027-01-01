@@ -16,7 +16,8 @@ namespace RawDesk
             string folder=State.Folder.TrimEnd('\\');
             var queue=frames.Count>0?frames[0].Queue:
                 hiddenRaws!=null && hiddenRaws.Length>0?hiddenRaws[0].Queue:
-                new ThumbQueue(Win.Dispatcher,frameEdits,proofCache,rafScan) { Edge=thumbnailEdge,FastProof=State.FastProof };
+                new ThumbQueue(Win.Dispatcher,frameEdits,proofCache,rafScan)
+                    { Edge=thumbnailEdge,FastProof=State.FastProof,LocalPreview=Editing };
             var copies=new List<Frame>();
             foreach(var path in paths.Distinct(comparer))
             {
@@ -27,7 +28,7 @@ namespace RawDesk
                     WriteUtcTicks=file.LastWriteTimeUtc.Ticks,Queue=queue });
             }
             if(copies.Count==0) return;
-            if(edit && copies.Any(f=>f.IsCullOnly)) Mode(false);
+            if(edit && copies.Any(f=>f.IsCullOnly)) Mode(WorkspaceMode.Cull);
             var byPath=frames.ToDictionary(f=>f.FilePath,comparer);
             var stale=new HashSet<Frame>();
             foreach(var frame in copies)

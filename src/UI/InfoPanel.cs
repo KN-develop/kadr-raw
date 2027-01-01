@@ -48,7 +48,7 @@ namespace RawDesk
         void UpdateInfoPanel()
         {
             bool collapsed=State.InfoCollapsed;
-            Show("InfoPanel",edit && !fullscreen);
+            Show("InfoPanel",(edit || Editing) && !fullscreen);
             Show("InfoBody",!collapsed);
             Show("InfoTitle",!collapsed);
             T("InfoArrow").Text=collapsed?"\uE76C":"\uE76B";

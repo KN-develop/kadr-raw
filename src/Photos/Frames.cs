@@ -252,6 +252,7 @@ namespace RawDesk
         bool running;
         public int Edge { get; set; }
         public bool FastProof { get; set; }
+        public bool LocalPreview { get; set; }
         public ThumbQueue(Dispatcher dispatcher,FrameEdits edits=null,ProofCache proofs=null,RafScanQueue scan=null)
         {
             ui=dispatcher; Edge=240; this.edits=edits; this.proofs=proofs; this.scan=scan;
@@ -314,16 +315,19 @@ namespace RawDesk
             var frame=pending.First.Value;
             pending.RemoveFirst();
             int edge=Edge;
-            bool fast=FastProof;
+            bool fast=FastProof,localPreview=LocalPreview;
+            // Editing renders the RAF's embedded preview, including for
+            // local JPEG copies. Camera proofs belong to the other modes.
+            bool useProof=frame.IsRaf && proofs!=null && !localPreview;
             var active=frame.ActiveProof;
             FrameEdits.Snapshot saved=null;
-            bool hasPending=edits!=null && edits.TryPending(frame,out saved);
+            bool hasPending=useProof && edits!=null && edits.TryPending(frame,out saved);
             frame.ThumbEdge=edge; // Deduplicate in-flight requests, still allowing a larger one.
             ThreadPool.QueueUserWorkItem(delegate
             {
                 BitmapSource small=null;
                 bool draft=false;
-                if(frame.IsRaf && proofs!=null)
+                if(useProof)
                 {
                     try
                     {
@@ -337,6 +341,7 @@ namespace RawDesk
                 ui.BeginInvoke(DispatcherPriority.Background,new Action(delegate
                 {
                     // A change can invalidate this decode before the next request starts.
+                    if(frame.IsRaf && localPreview!=LocalPreview) Invalidate(frame);
                     if (frame.ThumbEdge==0) { Pump(); return; }
                     frame.ShowDraft(draft);
                     frame.Error=small==null;

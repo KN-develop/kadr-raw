@@ -191,6 +191,7 @@ namespace RawDesk
         public const int CurrentVersion = 2;
         public int Version = CurrentVersion, Active;
         public bool Advance, MarkLinkedJpegs, AutoProof, FastProof, SkipDeleteConfirmation, InfoCollapsed, FoldersCollapsed;
+        public bool ExperimentalFeatures;
         public bool? CheckRafOnOpen; // Ask when no preference has been saved.
         public PasteFields PasteSelection=PasteFields.Correction;
         internal static readonly int[] ProofCacheSizes={1,2,5,10,20};

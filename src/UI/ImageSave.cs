@@ -13,7 +13,7 @@ namespace RawDesk
         bool readingImageSave;
         bool ImageEdited
         {
-            get { return current!=null && !current.IsRaf && local!=null && local.Image!=null && local.Crop.ChangesPixels; }
+            get { return current!=null && (!current.IsRaf || Editing) && local!=null && local.Image!=null && local.Crop.ChangesPixels; }
         }
         bool CanSaveImage
         {
@@ -49,18 +49,21 @@ namespace RawDesk
 
         void RevertImage()
         {
-            if(!CanSaveImage) return;
-            try { CropStore.ClearDraft(current); }
+            if(!CanSaveImage || !CommitAdjustments()) return;
+            var reset=new Crop();
+            try { CropStore.Save(current,reset); }
             catch(Exception e) { Error(L.T("Не удалось убрать правки. ")+e.Message); return; }
-            ShowSavedCrop(current,new Crop());
-            Note(L.T("Геометрия сброшена"));
+            ClearAdjustmentHistory();
+            ShowSavedCrop(current,reset);
+            Note(L.T("Правки сброшены"));
         }
 
         async void SaveImage()
         {
-            if(!CanSaveImage) return;
+            if(!CanSaveImage || !CommitAdjustments()) return;
             var frame=current;
             var crop=local.Crop;
+            bool allowRafPreview=Editing;
             string suggestion;
             bool canReplace;
             readingImageSave=true;
@@ -68,7 +71,7 @@ namespace RawDesk
             try
             {
                 var options=await Task.Run(()=>new {
-                    Path=EditedImage.NextPath(frame),Replace=EditedImage.CanReplace(frame,crop)
+                    Path=EditedImage.NextPath(frame,allowRafPreview),Replace=EditedImage.CanReplace(frame,crop)
                 });
                 suggestion=options.Path;
                 canReplace=options.Replace;
@@ -128,9 +131,14 @@ namespace RawDesk
                 progress.Visibility=Visibility.Visible;
                 try
                 {
-                    saved=await Task.Run(()=>EditedImage.Save(frame,crop,overwrite));
-                    try { CropStore.ClearDraft(frame); }
-                    catch(Exception ex) { cleanupError=ex.Message; }
+                    saved=await Task.Run(()=>EditedImage.Save(frame,crop,overwrite,allowRafPreview));
+                    // RAF geometry and local corrections are also used by
+                    // camera exports. Saving a preview copy must retain them.
+                    if(!frame.IsRaf)
+                    {
+                        try { CropStore.ClearDraft(frame); }
+                        catch(Exception ex) { cleanupError=ex.Message; }
+                    }
                 }
                 catch(Exception e)
                 {
@@ -164,7 +172,7 @@ namespace RawDesk
                 }
                 else
                 {
-                    ShowSavedCrop(frame,new Crop());
+                    if(!frame.IsRaf) ShowSavedCrop(frame,new Crop());
                     IncludeCopies(new[]{saved});
                 }
                 Note(L.F("Сохранён {0}",Path.GetFileName(saved)));

@@ -17,7 +17,7 @@ namespace RawDesk
         Canvas surface,guides;
         Slider angleSlider;
         TextBox degrees,customW,customH;
-        BitmapSource CropSource { get { return comparing?local.Image:proof??local.Image; } }
+        BitmapSource CropSource { get { return comparing?local.Image:adjustedCropSource??ViewerProof??local.Image; } }
 
         void SetCropControls()
         {
@@ -53,7 +53,7 @@ namespace RawDesk
             Click("CropSetRatio",delegate { SetCustomRatio(); });
             Click("CropReset",delegate
             {
-                var reset=new Crop();
+                var reset=new Crop { Edits=draft.Edits.Copy() };
                 reset.Perspective=RetainedPerspective(draft,reset);
                 draft=reset; SetStraighten(false); SyncCrop();
             });
@@ -83,20 +83,30 @@ namespace RawDesk
             var geometry=B("PerspectiveButton");
             geometry.IsEnabled=b.IsEnabled;
             geometry.Foreground=b.IsEnabled && !local.Crop.Perspective.IsIdentity?Gold:Light;
-            Show("GeometryPanel",!Cropping && current!=null);
-            Show("ImageSaveActions",ImageEdited);
-            if(!Cropping && !edit)
+            Show("GeometryPanel",!Cropping && (Editing || current!=null));
+            Show("GeometryShortcuts",!Editing);
+            Show("PhotoTransfer",Editing);
+            Q<DockPanel>("ImageSaveActions").Margin=new Thickness(0,Editing?0:8,0,2);
+            Q<Border>("GeometryPanel").Padding=Editing?new Thickness(14,3,14,9):new Thickness(15,10,15,0);
+            Show("ImageSaveActions",Editing || ImageEdited);
+            if(!Cropping && Editing)
+                T("Keys").Text=L.T("Пробел  Сравнить      Ctrl+Z  Отменить      Ctrl+S  Сохранить");
+            else if(!Cropping && !edit)
                 T("Keys").Text=ImageEdited?L.T("C  Кадрирование      P  Перспектива      Ctrl+S  Сохранить"):CullKeys;
-            B("SaveImage").Content=current!=null && current.IsCullOnly?L.T("Сохранить JPEG…"):L.T("Сохранить");
+            B("SaveImage").Content=current!=null && current.IsRaw?L.T("Сохранить JPEG…"):L.T("Сохранить");
             B("RevertImage").IsEnabled=B("SaveImage").IsEnabled=CanSaveImage;
+            UpdateAdjustmentPanel();
             UpdateImageInspector();
         }
         void OpenCrop()
         {
             if(Cropping || !B("CropButton").IsEnabled) return;
+            if(!CommitAdjustments()) return;
+            CancelEditPicker();
             if(local.CropError!=null) { Note(local.CropError); return; }
             if(fullscreen) Fullscreen();
             draft=local.Crop.Copy();
+            PrepareCropColors();
             Show("Notice",false);
             Show("CropSurface",true); Show("CropPanel",true); Show("CropActions",true);
             Show("OptionsScroll",false); Show("ExportPanel",false); Show("DeletePanel",false);
@@ -112,11 +122,13 @@ namespace RawDesk
             ResetWarp();
             guideDragging=false;
             draft=angleStart=aspectStart=dragCrop=null;
+            adjustedCropSource=null;
+            adjustedCropHistogram=null;
             surface.ReleaseMouseCapture();
             Q<Image>("CropPicture").Source=null;
             guides.Children.Clear();
             Show("CropSurface",false); Show("CropPanel",false); Show("CropActions",false);
-            Show("OptionsScroll",true); Show("ExportPanel",edit); Show("DeletePanel",!edit);
+            Show("OptionsScroll",!Editing); Show("ExportPanel",edit); Show("DeletePanel",!edit && !Editing);
             DrawHistogram();
             T("Keys").Text=edit?EditorKeys:CullKeys;
             UpdateBars();
@@ -141,7 +153,7 @@ namespace RawDesk
             catch(Exception e) { Error(L.T("Не удалось сохранить кадрирование. ")+e.Message); return; }
             CloseCrop();
             ShowSavedCrop(current,next);
-            Note(!next.ChangesPixels?L.T("Геометрия сброшена"):current.IsRaf?
+            Note(!next.HasFraming && next.Perspective.IsIdentity?L.T("Геометрия сброшена"):current.IsRaf?
                 L.T("Геометрия сохранена   ·   ")+current.Name:L.T("Правки применены. Для записи в файл нажмите «Сохранить»."));
         }
         void ShowSavedCrop(Frame frame,Crop crop)

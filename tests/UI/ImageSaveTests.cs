@@ -38,7 +38,7 @@ namespace RawDesk
             return (Frame)strip.SelectedItem;
         }
 
-        static void Save(Shell shell,string action,string filename,bool mayReplace)
+        internal static void Save(Shell shell,string action,string filename,bool mayReplace)
         {
             bool shown=false;
             string error=null;

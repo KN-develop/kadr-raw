@@ -64,6 +64,7 @@ namespace RawDesk
             stage.MouseLeftButtonDown+=delegate(object s,MouseButtonEventArgs e)
             {
                 if(Cropping || picture.Source==null) return;
+                if(editPicker!=null) { SampleEditColor(e.GetPosition(picture)); e.Handled=true; return; }
                 if(e.ClickCount==2) { Zoom(zoom==0?1:0); return; }
                 if(zoom==0) return;
                 var pos=e.GetPosition(stage);
@@ -91,6 +92,7 @@ namespace RawDesk
             bool changed=target!=current || refresh;
             if(changed || target==null)
             {
+                LeaveAdjustmentFrame();
                 CloseCrop();
                 ClearCropCache();
                 zoomOwner=null;
@@ -144,12 +146,13 @@ namespace RawDesk
             if(f!=current) return;
             bool fresh=local!=data;
             local=data;
+            if(pendingAdjustments.ContainsKey(f)) data.Crop=pendingAdjustments[f];
             f.ShowDraft(data.Crop.ChangesPixels);
             if(readingSettings) { ReadFileSettings(); if(edit) Sync(); }
             if(fresh && data.CropError!=null) Note(L.T("Кадрирование недоступно. ")+data.CropError);
             UpdateCropButton();
             DisplayInfo();
-            if(data.Image==null && proof==null)
+            if(data.Image==null && ViewerProof==null)
             {
                 T("Invite").Text=L.T("Превью недоступно"); T("Hint").Text=data.Error;
                 B("Start").Content=L.T("Открыть папку"); Show("Landing",true);
@@ -174,13 +177,16 @@ namespace RawDesk
         void Compare(bool original)
         {
             // A first automatic proof may arrive while Space is already down.
-            if(comparing==original || (original && (current==null || !current.IsRaf))) return;
+            if(comparing==original || (original && (current==null || (!Editing && !current.IsRaf)))) return;
             comparing=original; RefreshImage();
         }
+        // Local RAW saves use the file's own preview, even if a camera proof
+        // from Convert is still in memory or arrives during an edit.
+        BitmapSource ViewerProof { get { return Editing?null:proof; } }
         void RefreshImage()
         {
             if(current==null) return;
-            bool result=proof!=null && (!comparing || (detail==null && (local==null || local.Image==null)));
+            bool result=ViewerProof!=null && (!comparing || (detail==null && (local==null || local.Image==null)));
             var img = result ? proof : (zoom>0 && detail!=null ? detail : local==null?null:local.Image);
             if(Cropping) DrawCrop();
             if(!ShowImage(img)) return;
@@ -205,9 +211,9 @@ namespace RawDesk
         Size ViewPixels()
         {
             if(zoom>0 && zoomOwner==current && zoomPixels.Width>0) return zoomPixels;
-            var img=proof ?? detail ?? shownSource ?? (BitmapSource)picture.Source;
+            var img=ViewerProof ?? detail ?? shownSource ?? (BitmapSource)picture.Source;
             var size=new Size(img.PixelWidth,img.PixelHeight);
-            if(proof==null && local!=null && local.Info.PreviewWidth>0 && local.Info.PreviewHeight>0)
+            if(ViewerProof==null && local!=null && local.Info.PreviewWidth>0 && local.Info.PreviewHeight>0)
                 size=new Size(local.Info.PreviewWidth,local.Info.PreviewHeight);
             size=CropPixels(size);
             if(zoom>0) { zoomOwner=current; zoomPixels=size; }
@@ -238,7 +244,7 @@ namespace RawDesk
             double factor=(zoom==0?FitScale():zoom)/PixelRatio();
             picture.Width=size.Width*factor; picture.Height=size.Height*factor;
             Pan(panX,panY);
-            stage.Cursor=zoom>0?Cursors.Hand:Cursors.Arrow;
+            stage.Cursor=editPicker!=null?Cursors.Cross:zoom>0?Cursors.Hand:Cursors.Arrow;
             B("Fit").Foreground=zoom==0?Gold:Muted;
             B("Actual").Foreground=zoom>0?Gold:Muted;
             B("Actual").Content=zoom==0?"100%":Math.Round(zoom*100)+"%";
@@ -297,7 +303,7 @@ namespace RawDesk
         void OnKey(object sender,KeyEventArgs e)
         {
             if(e.Key!=Key.Delete) deleteOnRelease=false;
-            if(deleting)
+            if(deleting || ApplyingPhotoEdits)
             {
                 if(e.Key==Key.Escape) StopAfterFrame();
                 if(e.Key!=Key.System) e.Handled=true;
@@ -309,6 +315,9 @@ namespace RawDesk
                 return;
             }
             if(Keyboard.FocusedElement is TextBox) return;
+            if(Editing && e.Key==Key.Escape && editPicker!=null) { CancelEditPicker(); e.Handled=true; return; }
+            if(Editing && Keyboard.FocusedElement is Slider && Keyboard.Modifiers==ModifierKeys.None &&
+                (e.Key==Key.Left || e.Key==Key.Right || e.Key==Key.Home || e.Key==Key.End)) return;
             var combo=Keyboard.FocusedElement as ComboBox;
             if((combo!=null && combo.IsDropDownOpen) || Keyboard.FocusedElement is ComboBoxItem) return;
             if(FileShortcut(e.Key,Keyboard.Modifiers,e.IsRepeat)) { e.Handled=true; return; }
@@ -342,6 +351,7 @@ namespace RawDesk
                 if(e.Key==Key.O) Choose();
                 else if(e.Key==Key.A && !e.IsRepeat) SelectAllVisible();
                 else if(e.Key==Key.D && !e.IsRepeat) Select(-1);
+                else if(Editing && (e.Key==Key.Z || e.Key==Key.Y)) UndoAdjustment(e.Key==Key.Y);
                 else if(e.Key==Key.Z) Undo();
                 else if(e.Key==Key.E && edit && B("Export").IsEnabled && !e.IsRepeat) Export(false);
                 else if(e.Key==Key.S && CanSaveImage && !e.IsRepeat) SaveImage();
@@ -355,8 +365,9 @@ namespace RawDesk
                 case Key.Home: if(visible.Count>0) Select(0); break;
                 case Key.End: if(visible.Count>0) Select(visible.Count-1); break;
                 case Key.F1: Help(); break;
-                case Key.F2: Mode(false); break;
-                case Key.F3: Mode(true); break;
+                case Key.F2: Mode(WorkspaceMode.Cull); break;
+                case Key.F3: Mode(WorkspaceMode.Convert); break;
+                case Key.F4: Mode(WorkspaceMode.Editing); break;
                 case Key.F11: Fullscreen(); break;
                 case Key.Z: Zoom(zoom==0?1:0); break;
                 case Key.C: if(!e.IsRepeat && B("CropButton").IsEnabled) OpenCrop(); break;

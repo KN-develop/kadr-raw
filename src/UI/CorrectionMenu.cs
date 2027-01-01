@@ -45,6 +45,7 @@ namespace RawDesk
                 PlacementTarget=host,Placement=PlacementMode.MousePoint };
             var itemStyle=(Style)Win.FindResource("adjustmentsAction");
             var selection=frame==null?new Frame[0]:selected?SelectedFrames():new[]{frame};
+            if(Editing && frame!=null) AddPhotoEditActions(menu,itemStyle,frame,selection);
             AddFileActions(menu,itemStyle,selection);
             if(frame!=null && (!edit || frame.IsJpeg))
             {
@@ -77,7 +78,8 @@ namespace RawDesk
             Crop crop=null;
             try { crop=CropStore.Read(frame.FilePath); }
             catch(Exception ex) { Note(L.T("Кадрирование недоступно. ")+ex.Message); }
-            if(crop!=null && crop.IsEmpty) crop=null;
+            // The camera paste dialog offers geometry and camera settings only.
+            if(crop!=null && !crop.HasFraming && crop.Perspective.IsDefault) crop=null;
             var targets=selection
                 .Where(f=>f.IsRaf && !string.Equals(f.FilePath,copiedFrom,StringComparison.OrdinalIgnoreCase)).ToArray();
             var copy=new MenuItem {Name="CopyAdjustments",Header=L.T("Копировать настройки"),
@@ -166,6 +168,7 @@ namespace RawDesk
                 {
                     info=Preview.Metadata(frame.FilePath);
                     item.Crop=CropForTarget(crop,info);
+                    item.Crop.Edits=target.Edits;
                     if((fields & PasteFields.Perspective)==0)
                         item.Crop.Perspective=RetainedPerspective(target,item.Crop);
                 }

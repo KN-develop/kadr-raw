@@ -40,13 +40,13 @@ namespace RawDesk
         void UpdateFolderPanel()
         {
             bool collapsed=State.FoldersCollapsed;
-            Show("FolderPanel",!edit && !fullscreen);
+            Show("FolderPanel",!edit && !Editing && !fullscreen);
             Show("FolderTree",!collapsed);
             Show("FolderTitle",!collapsed);
             Show("RefreshFolders",!collapsed);
             T("FolderArrow").Text=collapsed?"\uE76C":"\uE76B";
             B("ToggleFolders").ToolTip=collapsed?L.T("Показать папки и фильтры"):L.T("Свернуть папки и фильтры");
-            if(!edit && !collapsed && !fullscreen) SyncFolderTree();
+            if(!edit && !Editing && !collapsed && !fullscreen) SyncFolderTree();
         }
 
         void FolderClick(object sender,RoutedEventArgs e)
@@ -157,7 +157,7 @@ namespace RawDesk
         async void SyncFolderTree()
         {
             int request=++treeRequest;
-            if(!Win.IsLoaded || edit || fullscreen || State.FoldersCollapsed || string.IsNullOrEmpty(State.Folder)) return;
+            if(!Win.IsLoaded || edit || Editing || fullscreen || State.FoldersCollapsed || string.IsNullOrEmpty(State.Folder)) return;
             var path=new Stack<string>();
             for(var dir=new DirectoryInfo(State.Folder);dir!=null;dir=dir.Parent) path.Push(dir.FullName);
             ItemsControl parent=folderTree;

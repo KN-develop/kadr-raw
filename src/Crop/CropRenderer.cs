@@ -33,7 +33,7 @@ namespace RawDesk
             return Apply(oriented,new Crop { Perspective=p });
         }
 
-        static bool NeedsRendering(Crop crop)
+        static bool NeedsRendering(Crop crop,bool includeEdits=true)
         {
             if(crop==null) return false;
             if(!(crop.Perspective!=null && crop.Perspective.Valid && crop.Turns>=0 && crop.Turns<4 && Math.Abs(crop.Angle)<=45 &&
@@ -42,14 +42,22 @@ namespace RawDesk
                 throw new InvalidDataException(L.T("Проверьте границы и угол кадрирования."));
             // Saved guides or a changed Constrain preference alone should
             // never trigger a full-resolution decode and JPEG recompression.
-            return crop.HasFraming || !crop.Perspective.IsIdentity;
+            return crop.HasFraming || !crop.Perspective.IsIdentity || (includeEdits && crop.Edits.ChangesPixels);
+        }
+
+        // All previews, thumbnails and files share this order. A vignette or
+        // focus radius is relative to the final frame, not the original sensor.
+        internal static BitmapSource Apply(BitmapSource source,Crop crop)
+        {
+            var image=ApplyGeometry(source,crop);
+            return crop!=null && crop.Edits.ChangesPixels?AdjustmentRenderer.Apply(image,crop.Edits):image;
         }
 
         // The input is already oriented. Crop coordinates refer to the unexpanded
         // canvas AFTER the quarter turns, in both preview and full-size export.
-        internal static BitmapSource Apply(BitmapSource source,Crop crop)
+        internal static BitmapSource ApplyGeometry(BitmapSource source,Crop crop)
         {
-            if(!NeedsRendering(crop)) return source;
+            if(!NeedsRendering(crop,false)) return source;
             var image=Orthogonal(source,crop);
             int w=image.PixelWidth,h=image.PixelHeight;
             int width=Math.Max(1,Round(crop.Width*w)),height=Math.Max(1,Round(crop.Height*h));
@@ -176,7 +184,11 @@ namespace RawDesk
                 try { metadata=Metadata(frame,result); }
                 catch(Exception e) { if(!InvalidMetadata(e)) throw; metadata=Metadata(null,result); }
                 ReadOnlyCollection<ColorContext> profiles=null;
-                try { profiles=frame.ColorContexts; }
+                try
+                {
+                    if(frame.Format==result.Format || (frame.Format!=PixelFormats.Gray8 && frame.Format!=PixelFormats.Cmyk32))
+                        profiles=frame.ColorContexts;
+                }
                 catch(Exception e) { if(!InvalidMetadata(e)) throw; }
                 var encoder=new JpegBitmapEncoder { QualityLevel=97 };
                 encoder.Frames.Add(BitmapFrame.Create(result,null,metadata,profiles));

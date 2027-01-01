@@ -189,6 +189,9 @@ namespace RawDesk
             PhotoCopiesTests.Run();
             ImageClipboardTests.Run();
             ImageSaveTests.Run();
+            EditingTests.Run();
+            LightroomPresetTests.Run();
+            BatchEditingTests.Run();
             WindowLayoutTests.Run();
             LanguageTests.Run();
             UpdatePanelTests.Run();
@@ -342,6 +345,10 @@ namespace RawDesk
             RawPreviewTests.Check();
             RasterTests.Run();
             EditedImageTests.Run();
+            AdjustmentRendererTests.Run();
+            LegacyPresetTests.Run();
+            PresetPackTests.Run();
+            AdjustmentOutputTests.Run();
             RafIntegrityTests.Run();
             PairingTests.Run();
             LibraryTests.Check();
