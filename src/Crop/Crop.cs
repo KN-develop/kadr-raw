@@ -8,11 +8,17 @@ namespace RawDesk
         public int Turns;
         public bool FlipX,FlipY;
         public string Aspect="original";
-        public bool IsEmpty
+        public Perspective Perspective=new Perspective();
+        public bool HasFraming
         {
-            get { return Left==0 && Top==0 && Width==1 && Height==1 && Angle==0 &&
-                Turns==0 && !FlipX && !FlipY; }
+            get { return Left!=0 || Top!=0 || Width!=1 || Height!=1 || Angle!=0 || Turns!=0 || FlipX || FlipY; }
         }
-        public Crop Copy() { return (Crop)MemberwiseClone(); }
+        public bool IsEmpty { get { return !HasFraming && Perspective.IsDefault; } }
+        public Crop Copy()
+        {
+            var copy=(Crop)MemberwiseClone();
+            copy.Perspective=Perspective.Copy();
+            return copy;
+        }
     }
 }

@@ -40,7 +40,7 @@ namespace RawDesk
             var menu=shell.correctionMenu;
             Check(menu!=null && menu.IsOpen && selected.SequenceEqual(shell.SelectedFrames()),
                 "Right click changed the selection or failed to open the menu");
-            var item=menu.Items.OfType<MenuItem>().Single();
+            var item=menu.Items.OfType<MenuItem>().Single(i=>i.Name=="DeletePhoto");
             Check(item.Name=="DeletePhoto" && item.IsEnabled,"Missing delete action");
             item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
             menu.IsOpen=false;

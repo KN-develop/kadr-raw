@@ -73,6 +73,7 @@ namespace RawDesk
             int grid=gridMode.SelectedIndex;
             var selected=SelectedFrames();
             var crop=draft;
+            bool geometry=perspectiveTab;
             bool line=straighten;
             L.Use(language);
             var view=L.LoadWindow();
@@ -83,6 +84,7 @@ namespace RawDesk
             NameScope.SetNameScope(Win,NameScope.GetNameScope(view));
             Win.Content=content;
             view.Close();
+            ResetWarp();
             draft=null;
             tags.Clear(); metadata.Clear(); placeLabelButtons=null;
             InitializeControls();
@@ -107,6 +109,7 @@ namespace RawDesk
             {
                 OpenCrop();
                 draft=crop;
+                if(geometry) SetPerspectiveTab(true);
                 gridMode.SelectedIndex=grid;
                 SetStraighten(line);
                 SyncCrop();

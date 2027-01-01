@@ -20,20 +20,40 @@ namespace RawDesk
             return (int)Math.Round(value,MidpointRounding.AwayFromZero);
         }
 
+        internal static BitmapSource Orthogonal(BitmapSource source,Crop crop)
+        {
+            if(crop==null) return source;
+            if(crop.Turns<0 || crop.Turns>=4)
+                throw new InvalidDataException(L.T("Проверьте границы и угол кадрирования."));
+            return Preview.Oriented(source,Orientations[crop.Turns,(crop.FlipX?1:0)+(crop.FlipY?2:0)]);
+        }
+
+        internal static BitmapSource Warp(BitmapSource oriented,Perspective p)
+        {
+            return Apply(oriented,new Crop { Perspective=p });
+        }
+
+        static bool NeedsRendering(Crop crop)
+        {
+            if(crop==null) return false;
+            if(!(crop.Perspective!=null && crop.Perspective.Valid && crop.Turns>=0 && crop.Turns<4 && Math.Abs(crop.Angle)<=45 &&
+                crop.Width>0 && crop.Height>0 && crop.Left>=-1e-8 && crop.Top>=-1e-8 &&
+                crop.Left+crop.Width<=1+1e-8 && crop.Top+crop.Height<=1+1e-8))
+                throw new InvalidDataException(L.T("Проверьте границы и угол кадрирования."));
+            // Saved guides or a changed Constrain preference alone should
+            // never trigger a full-resolution decode and JPEG recompression.
+            return crop.HasFraming || !crop.Perspective.IsIdentity;
+        }
+
         // The input is already oriented. Crop coordinates refer to the unexpanded
         // canvas AFTER the quarter turns, in both preview and full-size export.
         internal static BitmapSource Apply(BitmapSource source,Crop crop)
         {
-            if(crop==null || crop.IsEmpty) return source;
-            if(!(crop.Turns>=0 && crop.Turns<4 && Math.Abs(crop.Angle)<=45 &&
-                crop.Width>0 && crop.Height>0 && crop.Left>=-1e-8 && crop.Top>=-1e-8 &&
-                crop.Left+crop.Width<=1+1e-8 && crop.Top+crop.Height<=1+1e-8))
-                throw new InvalidDataException(L.T("Проверьте границы и угол кадрирования."));
-
-            var image=Preview.Oriented(source,Orientations[crop.Turns,(crop.FlipX?1:0)+(crop.FlipY?2:0)]);
+            if(!NeedsRendering(crop)) return source;
+            var image=Orthogonal(source,crop);
             int w=image.PixelWidth,h=image.PixelHeight;
             int width=Math.Max(1,Round(crop.Width*w)),height=Math.Max(1,Round(crop.Height*h));
-            if(crop.Angle!=0) return Straighten(image,crop,width,height);
+            if(crop.Angle!=0 || !crop.Perspective.IsIdentity) return Resample(image,crop,width,height);
             if(width==w && height==h) return image;
             int left=Math.Min(w-width,Round(crop.Left*w)),top=Math.Min(h-height,Round(crop.Top*h));
             var result=new CroppedBitmap(image,new Int32Rect(left,top,width,height));
@@ -41,17 +61,30 @@ namespace RawDesk
             return result;
         }
 
-        static BitmapSource Straighten(BitmapSource image,Crop crop,int width,int height)
+        static BitmapSource Resample(BitmapSource image,Crop crop,int width,int height)
         {
             double angle=crop.Angle*Math.PI/180, cos=Math.Cos(angle),sin=Math.Sin(angle);
             int w=image.PixelWidth,h=image.PixelHeight;
-            // Inverse mapping in pixel-centre coordinates. Only read the source
-            // rectangle touched by the crop, including its interpolation halo.
+            // Undo straightening and perspective in a single interpolation.
             double dx=(crop.Left+crop.Width/2-.5)*w,dy=(crop.Top+crop.Height/2-.5)*h;
             double cx=(w-1)*.5+cos*dx+sin*dy,cy=(h-1)*.5-sin*dx+cos*dy;
             double rx=(cos*width+Math.Abs(sin)*height)*.5,ry=(Math.Abs(sin)*width+cos*height)*.5;
-            int left=Math.Max(0,(int)Math.Floor(cx-rx)),top=Math.Max(0,(int)Math.Floor(cy-ry));
-            int right=Math.Min(w-1,(int)Math.Ceiling(cx+rx)),bottom=Math.Min(h-1,(int)Math.Ceiling(cy+ry));
+            int left=0,top=0,right=w-1,bottom=h-1;
+            PerspectiveMap map=null;
+            if(crop.Perspective.IsIdentity)
+            {
+                // For pure rotation only read the rectangle touched by the crop.
+                left=Math.Max(0,(int)Math.Floor(cx-rx)); top=Math.Max(0,(int)Math.Floor(cy-ry));
+                right=Math.Min(w-1,(int)Math.Ceiling(cx+rx)); bottom=Math.Min(h-1,(int)Math.Ceiling(cy+ry));
+            }
+            else
+            {
+                // A valid crop fits in the same canvas as the editor. Also
+                // cover sample centres if a rotated rectangle extends beyond it.
+                double halo=(cos+Math.Abs(sin))*.5;
+                map=new PerspectiveMap(crop.Perspective,w,h,
+                    Math.Abs(cx-(w-1)*.5)+rx-halo,Math.Abs(cy-(h-1)*.5)+ry-halo);
+            }
             if(left>right || top>bottom) throw new InvalidDataException(L.T("Рамка находится вне кадра."));
             int cols=right-left+1,rows=bottom-top+1,stride=checked(cols*3);
             var input=new byte[checked(stride*rows)];
@@ -66,8 +99,16 @@ namespace RawDesk
                 int dst=y*width*3;
                 for(int x=0;x<width;x++,sx+=cos,sy-=sin)
                 {
-                    // Clamp both samples at an edge instead of blending with black.
-                    double u=Math.Min(cols-1,Math.Max(0,sx)),v=Math.Min(rows-1,Math.Max(0,sy));
+                    double px=sx,py=sy;
+                    if(map!=null && !map.Sample(sx,sy,out px,out py))
+                    {
+                        output[dst]=output[dst+1]=output[dst+2]=255;
+                        dst+=3;
+                        continue;
+                    }
+                    // Clamp the interpolation halo, never extend the image
+                    // over empty areas outside the mapped photograph.
+                    double u=Math.Min(cols-1,Math.Max(0,px)),v=Math.Min(rows-1,Math.Max(0,py));
                     int ix=(int)u,iy=(int)v;
                     int fx=(int)((u-ix)*256+.5),fy=(int)((v-iy)*256+.5);
                     int a=iy*stride+ix*3,b=ix+1<cols?a+3:a,step=iy+1<rows?stride:0;
@@ -112,7 +153,7 @@ namespace RawDesk
 
         internal static byte[] Jpeg(byte[] data,Crop crop)
         {
-            if(crop==null || crop.IsEmpty) return data;
+            if(!NeedsRendering(crop)) return data;
             using(var input=new MemoryStream(data,false))
             using(var output=new MemoryStream())
             {

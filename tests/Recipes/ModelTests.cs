@@ -328,14 +328,7 @@ namespace RawDesk
             finally
             {
                 Store.Root = previous;
-                foreach (string file in Directory.GetFiles(root)) File.Delete(file);
-                string labels = Path.Combine(root, "labels");
-                if (Directory.Exists(labels))
-                {
-                    foreach (string file in Directory.GetFiles(labels)) File.Delete(file);
-                    Directory.Delete(labels);
-                }
-                Directory.Delete(root);
+                TestSuite.DeleteTestDirectory(root);
             }
         }
     }

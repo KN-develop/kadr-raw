@@ -191,6 +191,7 @@ namespace RawDesk
         public const int CurrentVersion = 2;
         public int Version = CurrentVersion, Active;
         public bool Advance, MarkLinkedJpegs, AutoProof, FastProof, SkipDeleteConfirmation, InfoCollapsed, FoldersCollapsed;
+        public bool? CheckRafOnOpen; // Ask when no preference has been saved.
         public PasteFields PasteSelection=PasteFields.Correction;
         internal static readonly int[] ProofCacheSizes={1,2,5,10,20};
         public int ProofCacheGB=2;
@@ -211,7 +212,7 @@ namespace RawDesk
         public void Check() { Check(true); }
         internal void Check(bool includePresets)
         {
-            PasteSelection&=PasteFields.Correction | PasteFields.Crop;
+            PasteSelection&=PasteFields.Correction | PasteFields.Crop | PasteFields.Perspective;
             if(PasteSelection==0) PasteSelection=PasteFields.Correction;
             if(!ProofCacheSizes.Contains(ProofCacheGB)) ProofCacheGB=2;
             if (Version != CurrentVersion || Banks == null || Banks.Length != 7 || Active < 0 || Active > 6 || Presets == null)

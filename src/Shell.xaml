@@ -29,10 +29,12 @@
    <Setter Property="Template">
     <Setter.Value><ControlTemplate TargetType="MenuItem">
      <Border x:Name="body" CornerRadius="4" Padding="9,7,14,7" Background="Transparent">
-      <StackPanel Orientation="Horizontal">
+      <DockPanel>
        <TextBlock Text="{TemplateBinding Icon}" FontFamily="Segoe MDL2 Assets" Margin="0,0,10,0" VerticalAlignment="Center"/>
+       <TextBlock Text="{TemplateBinding InputGestureText}" DockPanel.Dock="Right" FontSize="12"
+                  Foreground="#A8ACB5" Margin="14,0,0,0" VerticalAlignment="Center"/>
        <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
-      </StackPanel>
+      </DockPanel>
      </Border>
      <ControlTemplate.Triggers>
       <Trigger Property="IsHighlighted" Value="True"><Setter TargetName="body" Property="Background" Value="#494238"/></Trigger>
@@ -107,6 +109,21 @@
   <Style x:Key="icon" TargetType="TextBlock">
    <Setter Property="FontFamily" Value="Segoe MDL2 Assets"/><Setter Property="VerticalAlignment" Value="Center"/>
    <Setter Property="FontSize" Value="15"/>
+  </Style>
+  <Style x:Key="rafSignal" TargetType="Border">
+   <Setter Property="Visibility" Value="Collapsed"/>
+   <Setter Property="CornerRadius" Value="4"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Style.Triggers>
+    <DataTrigger Binding="{Binding IntegritySign}" Value="!">
+     <Setter Property="Visibility" Value="Visible"/>
+     <Setter Property="BorderBrush" Value="#FF947E"/>
+    </DataTrigger>
+    <DataTrigger Binding="{Binding IntegritySign}" Value="?">
+     <Setter Property="Visibility" Value="Visible"/>
+     <Setter Property="BorderBrush" Value="#A7CCFF"/>
+    </DataTrigger>
+   </Style.Triggers>
   </Style>
   <Style TargetType="CheckBox">
    <Setter Property="Foreground" Value="#CDD0D6"/><Setter Property="Cursor" Value="Hand"/>
@@ -245,6 +262,10 @@
    <DockPanel>
     <Button x:Name="Open" Background="#37393E" ToolTip="Открыть папку · Ctrl+O">
      <StackPanel Orientation="Horizontal"><Path Data="M0,2 L6,2 8,4 16,4 16,14 0,14 Z M1,6 L15,6" Stroke="#D5D8DE" StrokeThickness="1.25" VerticalAlignment="Center" Margin="0,0,8,0"/><TextBlock Text="Папка"/></StackPanel>
+    </Button>
+    <Button x:Name="PasteImages" Style="{StaticResource flat}" Margin="6,0,0,0" Padding="8,4"
+            AutomationProperties.Name="Вставить файлы" ToolTip="Вставить файлы в открытую папку · Ctrl+V">
+     <TextBlock Text="&#xE77F;" Style="{StaticResource icon}"/>
     </Button>
     <Border x:Name="ToolbarFilters" DockPanel.Dock="Right"/>
     <Button x:Name="SelectAll" DockPanel.Dock="Right" Margin="4,0,9,0" Padding="9,4" Style="{StaticResource flat}" Content="Выделить все"
@@ -407,19 +428,28 @@
       <TextBlock x:Name="Hint" HorizontalAlignment="Center" MaxWidth="420" TextWrapping="Wrap" Foreground="#A1A5AE" FontSize="14" TextAlignment="Center"/>
       <Button x:Name="Start" Style="{StaticResource accent}" Content="Выбрать папку" Margin="0,24,0,0" Padding="20,9" HorizontalAlignment="Center"/>
      </StackPanel>
-     <Border x:Name="Badge" HorizontalAlignment="Left" VerticalAlignment="Top" Background="#C2161719" CornerRadius="4" Padding="9,5" Margin="14" Visibility="Collapsed">
+     <StackPanel VerticalAlignment="Top" Margin="0,14,0,0">
       <DockPanel>
-       <Button DockPanel.Dock="Right" x:Name="ResetProof" Content="Сбросить предпросмотр" FontSize="12" Margin="12,0,0,0" Padding="8,3" MinHeight="24" Visibility="Collapsed"
-               ToolTip="Показать исходный RAF и удалить оба размера превью этого кадра из кэша. Правки сохранятся."/>
-       <TextBlock x:Name="SourceText" FontSize="12" Foreground="#E8E9EB" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+       <Button x:Name="FullscreenSelection" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,0,14,5" Visibility="Collapsed"
+               Foreground="{StaticResource gold}" Background="#ED483923" ToolTip="Оставить выделенным только текущий кадр"/>
+       <Border x:Name="Badge" HorizontalAlignment="Left" VerticalAlignment="Top" Background="#C2161719" CornerRadius="4" Padding="9,5" Margin="14,0,14,5" Visibility="Collapsed">
+        <DockPanel>
+         <Button DockPanel.Dock="Right" x:Name="ResetProof" Content="Сбросить предпросмотр" FontSize="12" Margin="12,0,0,0" Padding="8,3" MinHeight="24" Visibility="Collapsed"
+                 ToolTip="Показать исходный RAF и удалить оба размера превью этого кадра из кэша. Правки сохранятся."/>
+         <TextBlock x:Name="SourceText" FontSize="12" Foreground="#E8E9EB" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+        </DockPanel>
+       </Border>
       </DockPanel>
-     </Border>
-     <Button x:Name="FullscreenSelection" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="14" Visibility="Collapsed"
-             Foreground="{StaticResource gold}" Background="#ED483923" ToolTip="Оставить выделенным только текущий кадр"/>
-     <Border x:Name="Working" HorizontalAlignment="Center" VerticalAlignment="Top" Background="#F1292C32" CornerRadius="5" Margin="16,53,16,0" Visibility="Collapsed" Padding="16,10">
-      <StackPanel><TextBlock x:Name="Activity" TextWrapping="Wrap" Foreground="#FFF1DA" FontWeight="SemiBold"/>
-      <ProgressBar x:Name="OperationProgress" Height="4" MinWidth="234" Margin="0,8,0,0" Foreground="#FFB448" Background="#46484D" BorderThickness="0" IsIndeterminate="True"/></StackPanel>
-     </Border>
+      <Border x:Name="RafWarning" Style="{StaticResource rafSignal}" HorizontalAlignment="Left" IsHitTestVisible="False"
+              Margin="14,0,14,5" Padding="9,5" Background="#F21B1C20">
+       <TextBlock x:Name="RafWarningText" Text="{Binding IntegrityHint}" TextWrapping="Wrap" FontSize="12" FontWeight="SemiBold"
+                  Foreground="{Binding BorderBrush,ElementName=RafWarning}"/>
+      </Border>
+      <Border x:Name="Working" HorizontalAlignment="Center" Background="#F1292C32" CornerRadius="5" Margin="16,0" Visibility="Collapsed" Padding="16,10">
+       <StackPanel><TextBlock x:Name="Activity" TextWrapping="Wrap" Foreground="#FFF1DA" FontWeight="SemiBold"/>
+       <ProgressBar x:Name="OperationProgress" Height="4" MinWidth="234" Margin="0,8,0,0" Foreground="#FFB448" Background="#46484D" BorderThickness="0" IsIndeterminate="True"/></StackPanel>
+      </Border>
+     </StackPanel>
      <Canvas x:Name="CropSurface" Visibility="Collapsed" ClipToBounds="True" Background="#121315" Focusable="True" FocusVisualStyle="{x:Null}">
       <Image x:Name="CropPicture" IsHitTestVisible="False" RenderTransformOrigin=".5,.5" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
       <Canvas x:Name="CropGuides" IsHitTestVisible="False"/>
@@ -453,6 +483,15 @@
    <Border x:Name="Inspector" Grid.Column="4" Background="#222327">
     <DockPanel>
      <Border x:Name="DeletePanel" DockPanel.Dock="Bottom" Background="#25262A" BorderBrush="#393B40" BorderThickness="0,1,0,0" Padding="15,10">
+      <StackPanel>
+      <Button x:Name="CheckIntegrity" HorizontalContentAlignment="Stretch" Margin="0,0,0,7"
+              ToolTip="Проверить все RAF в открытой папке, включая скрытые фильтрами">
+       <DockPanel>
+        <Path Data="M7,0 L13,2 13,7 Q13,11 7,14 Q1,11 1,7 L1,2 Z M4,7 L6,9 10,5" Stroke="#D5D8DE"
+              StrokeThickness="1.25" VerticalAlignment="Center" Margin="0,0,10,0"/>
+        <TextBlock Text="Проверить целостность файлов"/>
+       </DockPanel>
+      </Button>
       <Button x:Name="DeletePhoto" HorizontalContentAlignment="Stretch" ToolTip="Переместить выделенные файлы в корзину · Delete">
        <DockPanel>
         <TextBlock Style="{StaticResource icon}" Text="&#xE74D;" Foreground="#F6A29D" Margin="0,0,9,0"/>
@@ -460,19 +499,26 @@
         <TextBlock x:Name="DeleteCaption" Text="Удалить в корзину…" Foreground="#F6BCB8"/>
        </DockPanel>
       </Button>
+      </StackPanel>
      </Border>
      <Border x:Name="ExportPanel" DockPanel.Dock="Bottom" BorderBrush="#393B40" BorderThickness="0,1,0,0" Background="#25262A" Padding="15,12" Visibility="Collapsed">
       <StackPanel>
-       <DockPanel Margin="0,0,0,8">
-        <Button x:Name="CropButton" DockPanel.Dock="Right" Padding="7,4" FontSize="12" ToolTip="Кадрировать и выровнять текущий RAF · C">
+       <CheckBox x:Name="AutoProof" Content="Автопредпросмотр" Margin="2,1,0,10" Focusable="False"
+                 ToolTip="Обновлять превью после правок. При возврате к отредактированному RAF камера нужна только при отсутствии подходящего превью в кэше."/>
+       <UniformGrid Columns="2" Margin="-3,0,-3,8">
+        <Button x:Name="CropButton" Padding="4,4" Margin="3,0" FontSize="12" ToolTip="Кадрировать и выровнять текущий RAF · C">
          <StackPanel Orientation="Horizontal">
           <Path Data="M0,3.5 L10.5,3.5 10.5,14 M3.5,0 L3.5,10.5 14,10.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <TextBlock Text="Кадрировать"/>
          </StackPanel>
         </Button>
-        <CheckBox x:Name="AutoProof" Content="Автопредпросмотр" Margin="2,0,0,0" Focusable="False"
-                  ToolTip="Обновлять превью после правок. При возврате к отредактированному RAF камера нужна только при отсутствии подходящего превью в кэше."/>
-       </DockPanel>
+        <Button x:Name="PerspectiveButton" Padding="4,4" Margin="3,0" FontSize="12" ToolTip="Исправить перспективу текущего RAF · P">
+         <StackPanel Orientation="Horizontal">
+          <Path Data="M3,2 L12,0 15,14 0,12 Z M7.5,1 L7.5,13 M1.5,7 L13.5,7" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.25" VerticalAlignment="Center" Margin="0,0,6,0"/>
+          <TextBlock Text="Перспектива"/>
+         </StackPanel>
+        </Button>
+       </UniformGrid>
        <DockPanel Margin="0,0,0,8">
         <Button x:Name="Batch" DockPanel.Dock="Right" Margin="7,0,0,0" Content="По фильтру" Padding="10,6" ToolTip="Проявить все RAF, показанные в ленте"/>
         <Button x:Name="Proof" Content="Предпросмотр" ToolTip="Сравнить без сохранения · Shift+Enter"/>
@@ -487,17 +533,56 @@
      <Border x:Name="CropActions" DockPanel.Dock="Bottom" BorderBrush="#393B40" BorderThickness="0,1,0,0" Background="#25262A" Padding="15,12" Visibility="Collapsed">
       <DockPanel>
        <Button DockPanel.Dock="Right" x:Name="CropCancel" Content="Отмена" Margin="7,0,0,0" ToolTip="Отменить правки · Esc"/>
-      <Button x:Name="CropApply" Style="{StaticResource accent}" Content="Применить" ToolTip="Сохранить кадрирование в папке данных · Enter"/>
+      <Button x:Name="CropApply" Style="{StaticResource accent}" Content="Применить" ToolTip="Сохранить кадрирование и перспективу · Enter"/>
       </DockPanel>
      </Border>
      <Grid>
      <ScrollViewer x:Name="CropPanel" Visibility="Collapsed" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="16,15,16,16">
-       <DockPanel Margin="0,0,0,13">
+       <Border Background="#16171A" CornerRadius="6" Padding="3" Margin="0,0,0,11">
+        <UniformGrid Columns="2">
+         <Button x:Name="FramingTab" Content="Кадрирование" FontSize="12" Padding="2,5" ToolTip="Кадрирование и выравнивание · C"/>
+         <Button x:Name="PerspectiveTab" Content="Перспектива" FontSize="12" Padding="2,5" ToolTip="Исправление перспективы · P"/>
+        </UniformGrid>
+       </Border>
+       <StackPanel x:Name="PerspectiveTools" Visibility="Collapsed">
+        <DockPanel Margin="0,0,0,6">
+         <Button x:Name="PerspectiveReset" Content="Сбросить" DockPanel.Dock="Right" Style="{StaticResource flat}" Foreground="{StaticResource gold}" Padding="6,3" ToolTip="Сбросить только перспективу"/>
+         <TextBlock Text="ВЫРАВНИВАНИЕ" Style="{StaticResource heading}" VerticalAlignment="Center"/>
+        </DockPanel>
+        <UniformGrid x:Name="UprightModes" Rows="2" Columns="3" Margin="-2,0,-2,7">
+         <UniformGrid.Resources>
+          <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+           <Setter Property="Margin" Value="2"/><Setter Property="Padding" Value="2,5"/><Setter Property="FontSize" Value="12"/>
+          </Style>
+         </UniformGrid.Resources>
+         <Button x:Name="UprightOff" Content="Выкл." ToolTip="Убрать выравнивание и линии, сохранить ручную коррекцию"/>
+         <Button x:Name="UprightAuto" Content="Авто" ToolTip="Сбалансировать горизонт и перспективу"/>
+         <Button x:Name="UprightLevel" Content="Уровень" ToolTip="Выровнять горизонт"/>
+         <Button x:Name="UprightVertical" Content="Вертикали" ToolTip="Выпрямить вертикальные линии"/>
+         <Button x:Name="UprightFull" Content="Полное" ToolTip="Выровнять горизонтальные и вертикальные линии"/>
+         <Button x:Name="UprightGuided" Content="По линиям" ToolTip="Проведите от двух до четырёх направляющих на снимке"/>
+        </UniformGrid>
+        <TextBlock x:Name="AlignmentStatus" TextWrapping="Wrap" Visibility="Collapsed" Foreground="{StaticResource gold}" FontSize="12" Margin="0,0,0,8"/>
+        <StackPanel x:Name="GuideTools" Visibility="Collapsed" Margin="0,0,0,9">
+         <TextBlock x:Name="GuideHint" TextWrapping="Wrap" FontSize="12" Foreground="#CDD0D6" Margin="0,0,0,6"/>
+         <DockPanel>
+          <TextBlock x:Name="LineCount" Foreground="{StaticResource gold}" VerticalAlignment="Center" Margin="0,0,9,0"/>
+          <Button x:Name="RemoveGuide" FontSize="12" Content="Убрать линию" Padding="4,4" ToolTip="Удалить последнюю направляющую · Backspace"/>
+         </DockPanel>
+        </StackPanel>
+        <CheckBox x:Name="ConstrainPerspective" Content="Обрезать пустые края" Margin="1,3,0,5"
+                  ToolTip="Увеличить изображение до заполнения кадра. Без обрезки пустые поля будут белыми."/>
+        <Border Height="1" Background="{StaticResource stroke}" Margin="0,9,0,11"/>
+        <TextBlock Text="РУЧНАЯ КОРРЕКЦИЯ" Style="{StaticResource heading}" Margin="0,0,0,6"/>
+        <StackPanel x:Name="PerspectiveSliders"/>
+        <CheckBox x:Name="PerspectiveBefore" Content="Без исправления перспективы" Margin="1,10,0,1" ToolTip="Временно показать кадр без исправления перспективы"/>
+       </StackPanel>
+       <StackPanel x:Name="FramingTools">
+       <DockPanel Margin="0,0,0,6">
         <Button x:Name="CropReset" Content="Сбросить" DockPanel.Dock="Right" Style="{StaticResource flat}" Foreground="{StaticResource gold}" Padding="6,3"/>
-        <TextBlock Text="Кадрирование" FontSize="17" VerticalAlignment="Center" FontWeight="SemiBold"/>
+        <TextBlock Text="ПРОПОРЦИИ" Style="{StaticResource heading}" VerticalAlignment="Center"/>
        </DockPanel>
-       <TextBlock Text="ПРОПОРЦИИ" Style="{StaticResource heading}" Margin="0,0,0,6"/>
        <DockPanel>
         <Button DockPanel.Dock="Right" x:Name="CropSwap" Content="⇄" FontSize="18" Margin="6,0,0,0" Padding="9,2" ToolTip="Поменять ширину и высоту · X"/>
         <Button DockPanel.Dock="Right" x:Name="CropLock" Margin="6,0,0,0" Padding="9,2" ToolTip="Зафиксировать пропорции · Alt+A">
@@ -525,6 +610,7 @@
         <Button x:Name="CropFlipX" Content="◀│▶" Margin="2" Padding="2" ToolTip="Отразить по горизонтали"/>
         <Button x:Name="CropFlipY" Margin="2" Padding="2" ToolTip="Отразить по вертикали"><TextBlock Text="◀│▶"><TextBlock.LayoutTransform><RotateTransform Angle="90"/></TextBlock.LayoutTransform></TextBlock></Button>
        </UniformGrid>
+       </StackPanel>
        <Border Height="1" Background="{StaticResource stroke}" Margin="0,14,0,13"/>
        <DockPanel>
         <TextBlock Text="СЕТКА" Style="{StaticResource heading}" Margin="0,0,15,0" VerticalAlignment="Center"/>
@@ -574,6 +660,12 @@
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="20"/></Grid.RowDefinitions>
         <Border CornerRadius="2" Background="#18191B"/>
         <Image x:Name="thumbnail" Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <Border x:Name="rafBadge" Style="{StaticResource rafSignal}" VerticalAlignment="Top" HorizontalAlignment="Center"
+                Margin="3" Width="21" Height="19" Background="{Binding BorderBrush,RelativeSource={RelativeSource Self}}"
+                ToolTip="{Binding IntegrityHint}" AutomationProperties.Name="{Binding IntegrityHint}">
+         <TextBlock x:Name="rafSign" Text="{Binding IntegritySign}" FontWeight="Bold" FontSize="13" Foreground="#17181B"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
         <Border x:Name="pair" VerticalAlignment="Top" HorizontalAlignment="Right" Margin="3" Width="21" Height="19"
                 Background="#E21A272A" CornerRadius="4" ToolTip="{Binding PairHint}">
          <TextBlock Text="&#xE71B;" Style="{StaticResource icon}" FontSize="13" Foreground="#8CE2D6" HorizontalAlignment="Center"/>
@@ -626,11 +718,18 @@
   </Border>
   <Border x:Name="DeleteShield" Grid.RowSpan="5" Background="Transparent" Visibility="Collapsed"/>
   <Border x:Name="StatusBar" Grid.Row="5" Padding="18,6" Background="#18191C" BorderBrush="#33353B" BorderThickness="0,1,0,0">
+   <StackPanel>
+   <DockPanel x:Name="RafCheckPanel" Visibility="Collapsed" Margin="0,0,0,5">
+    <Button x:Name="EndRafCheck" DockPanel.Dock="Right" FontSize="12" Margin="12,0,0,0" MinHeight="23" Padding="9,3"/>
+    <TextBlock x:Name="RafCheckText" FontSize="13" VerticalAlignment="Center" TextWrapping="Wrap" Foreground="#ECEEF1" Margin="0,0,12,0"/>
+    <ProgressBar x:Name="RafCheckProgress" Foreground="#FFB448" Background="#46484D" BorderThickness="0" Height="5" VerticalAlignment="Center"/>
+   </DockPanel>
    <DockPanel>
     <Button x:Name="Stop" Content="Остановить после кадра" DockPanel.Dock="Right" Visibility="Collapsed"/>
     <TextBlock x:Name="Keys" DockPanel.Dock="Right" FontSize="12" Foreground="#92969E" VerticalAlignment="Center" Text="← →  Кадры      6–9, 5  Метки      0  Снять      F1  Справка"/>
     <TextBlock x:Name="Status" Text="Отбор без камеры" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="#A9ADB5" Margin="0,0,15,0"/>
    </DockPanel>
+   </StackPanel>
   </Border>
  </Grid>
 </Window>

@@ -10,7 +10,7 @@ namespace RawDesk
         Highlights=1<<4, Shadows=1<<5, Color=1<<6, Sharpness=1<<7, Noise=1<<8,
         Clarity=1<<9, Grain=1<<10, GrainSize=1<<11, Chrome=1<<12, ChromeBlue=1<<13,
         LensModulation=1<<14, MonoWC=1<<15, MonoMG=1<<16,
-        Correction=(1<<17)-1, Crop=1<<17
+        Correction=(1<<17)-1, Crop=1<<17, Perspective=1<<18
     }
 
     internal static class CorrectionPaste

@@ -66,17 +66,24 @@ namespace RawDesk
             if(sw<=0 || sh<=0) { sw=source.PixelWidth; sh=source.PixelHeight; }
             double scale=Math.Min((w-44)/(turn?sh:sw),(h-44)/(turn?sw:sh));
             sw*=scale; sh*=scale;
+            double cw=turn?sh:sw,ch=turn?sw:sh;
+            cropArea=new Rect((w-cw)/2,(h-ch)/2,cw,ch);
             var image=Q<Image>("CropPicture");
-            bool sourceChanged=image.Source!=source;
-            image.Source=source;
-            Locate(image,(w-sw)/2,(h-sh)/2,sw,sh);
+            if(!guideDragging) displayedWarp=PreviewWarp(source);
+            var pixels=displayedWarp==null?source:displayedWarp.Image;
+            bool sourceChanged=image.Source!=pixels;
+            image.Source=pixels;
             var m=System.Windows.Media.Matrix.Identity;
-            m.Rotate(draft.Turns*90); m.Scale(draft.FlipX?-1:1,draft.FlipY?-1:1); m.Rotate(draft.Angle);
+            if(displayedWarp==null)
+            {
+                Locate(image,(w-sw)/2,(h-sh)/2,sw,sh);
+                m.Rotate(draft.Turns*90); m.Scale(draft.FlipX?-1:1,draft.FlipY?-1:1);
+            }
+            else Locate(image,cropArea.X,cropArea.Y,cw,ch);
+            m.Rotate(draft.Angle);
             image.RenderTransform=new MatrixTransform(m);
             if(sourceChanged) DrawHistogram();
             else RefreshHistogramPoint();
-            double cw=turn?sh:sw,ch=turn?sw:sh;
-            cropArea=new Rect((w-cw)/2,(h-ch)/2,cw,ch);
             RefreshCropCursor();
             Rect r=CropRect();
             guides.Children.Clear();
@@ -86,7 +93,8 @@ namespace RawDesk
             guides.Children.Add(new Path{Data=mask,Fill=Ink("#A508090B")});
             var lines=new GeometryGroup();
             int grid=gridMode.SelectedIndex;
-            if((dragCrop!=null && dragTool==CropTool.Rotate) || angleSlider.IsMouseCaptureWithin) grid=1;
+            if((dragCrop!=null && dragTool==CropTool.Rotate) || angleSlider.IsMouseCaptureWithin ||
+                Q<StackPanel>("PerspectiveSliders").IsMouseCaptureWithin) grid=1;
             if(grid==0 || grid==1)
             {
                 int n=grid==0?3:9;
@@ -105,7 +113,8 @@ namespace RawDesk
             guides.Children.Add(new Path { Data=lines,Stroke=Ink("#55000000"),StrokeThickness=1.8 });
             guides.Children.Add(new Path { Data=lines,Stroke=Ink("#CFFFFFFF"),StrokeThickness=.85 });
             guides.Children.Add(new Path{Data=new RectangleGeometry(r),Stroke=Ink("#E6FFFFFF"),StrokeThickness=1.3});
-            for(int i=-1;i<=1;i++)
+            if(Guiding) DrawAlignmentGuides();
+            else for(int i=-1;i<=1;i++)
             for(int j=-1;j<=1;j++)
             {
                 if(i==0 && j==0) continue;
@@ -133,6 +142,11 @@ namespace RawDesk
         CropTool HitCrop(Point p)
         {
             var r=CropRect();
+            if(Guiding)
+            {
+                surface.Cursor=GuideAt(p,false)>=0?Cursors.SizeAll:Cursors.Cross;
+                return CropTool.Level;
+            }
             if(straighten) { surface.Cursor=Cursors.Cross; return CropTool.Level; }
             double grab=Math.Min(10,Math.Min(r.Width,r.Height)/3);
             if(p.X>=r.Left-grab && p.X<=r.Right+grab && p.Y>=r.Top-grab && p.Y<=r.Bottom+grab)
@@ -151,6 +165,7 @@ namespace RawDesk
             if(!Cropping) return;
             e.Handled=true;
             surface.Focus();
+            if(Guiding) { BeginGuideDrag(e.GetPosition(surface)); return; }
             dragStart=dragEnd=e.GetPosition(surface);
             dragTool=HitCrop(dragStart);
             if(e.ClickCount==2 && dragTool==CropTool.Move) { ApplyCrop(); return; }
@@ -180,11 +195,18 @@ namespace RawDesk
         internal void CropMove(Point p)
         {
             if(!Cropping) return;
-            if(dragCrop==null) HitCrop(p);
+            if(guideDragging) MoveGuide(p);
+            else if(dragCrop==null) HitCrop(p);
             else UpdateDrag(p);
         }
         void CropUp(object sender,MouseButtonEventArgs e)
         {
+            if(guideDragging)
+            {
+                e.Handled=true;
+                FinishGuideDrag(e.GetPosition(surface));
+                return;
+            }
             if(!Cropping || dragCrop==null) return;
             e.Handled=true;
             UpdateDrag(e.GetPosition(surface));

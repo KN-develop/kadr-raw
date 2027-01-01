@@ -185,6 +185,7 @@ namespace RawDesk
 
         void UpdateSelectionActions()
         {
+            B("PasteImages").IsEnabled=CanPasteImages;
             int count=strip.SelectedItems.Count;
             int raws=strip.SelectedItems.Cast<Frame>().Count(f=>f.IsRaf);
             bool many=count>1;

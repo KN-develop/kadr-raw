@@ -25,7 +25,7 @@ namespace RawDesk
             double w=canvas.ActualWidth,h=canvas.ActualHeight;
             // The crop editor shows the whole frame, including areas outside the saved crop.
             bool rendered=proof!=null && (Cropping?CropSource:shownSource)==proof;
-            var hist=Cropping?(rendered?proofHistogram:local.Hist):shownHistogram;
+            var hist=Cropping?(displayedWarp!=null?displayedWarp.Histogram:rendered?proofHistogram:local.Hist):shownHistogram;
             Show(edit?"InfoNoData":"NoData",hist==null);
             if(edit) T("HistogramSource").Text=hist==null?"":rendered?L.T("Предпросмотр"):current.PreviewTitle;
             if(w<=0 || h<=0) return;

@@ -11,7 +11,7 @@ namespace RawDesk
     {
         static readonly XNamespace Xmp="adobe:ns:meta/", Rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#",
             Kadr="urn:kadrraw:crop/";
-        const string Tool="Kadr RAW", Version="1";
+        const string Tool="Kadr RAW", CropVersion="1", PerspectiveVersion="2";
         const int Limit=16*1024;
         static string Invalid { get { return L.T("Файл кадрирования повреждён или имеет неподдерживаемый формат."); } }
 
@@ -27,35 +27,89 @@ namespace RawDesk
             if(c==null || !(c.Left>=0 && c.Left<1 && c.Top>=0 && c.Top<1 &&
                 c.Width>0 && c.Height>0 && c.Left+c.Width<=1 && c.Top+c.Height<=1 &&
                 c.Angle>=-45 && c.Angle<=45 && c.Turns>=0 && c.Turns<=3) ||
-                c.Aspect==null || c.Aspect.Length>32)
+                c.Aspect==null || c.Aspect.Length>32 || c.Perspective==null || !c.Perspective.Valid)
                 throw new InvalidDataException(L.T("Проверьте границы, угол и пропорции кадрирования."));
             try { XmlConvert.VerifyXmlChars(c.Aspect); }
             catch(XmlException e) { throw new InvalidDataException(L.T("Некорректное название пропорций."),e); }
         }
 
+        static XElement PerspectiveData(Perspective p)
+        {
+            // XML's double conversion is culture-independent and round-trips the
+            // solved coefficients. An RDF sequence keeps the user's guide order.
+            var lines=new XElement(Rdf+"Seq",p.Lines.Select(line=>new XElement(Rdf+"li",
+                new XAttribute(Kadr+"X1",line.X1),new XAttribute(Kadr+"Y1",line.Y1),
+                new XAttribute(Kadr+"X2",line.X2),new XAttribute(Kadr+"Y2",line.Y2),
+                new XAttribute(Kadr+"Vertical",line.Vertical))));
+            return new XElement(Kadr+"Perspective",new XElement(Rdf+"Description",
+                new XAttribute(Kadr+"Mode",p.Mode.ToString()),
+                new XAttribute(Kadr+"A",p.A),new XAttribute(Kadr+"B",p.B),
+                new XAttribute(Kadr+"P",p.P),new XAttribute(Kadr+"Q",p.Q),
+                new XAttribute(Kadr+"Vertical",p.Vertical),new XAttribute(Kadr+"Horizontal",p.Horizontal),
+                new XAttribute(Kadr+"Rotate",p.Rotate),new XAttribute(Kadr+"Aspect",p.Aspect),
+                new XAttribute(Kadr+"Scale",p.Scale),new XAttribute(Kadr+"OffsetX",p.OffsetX),
+                new XAttribute(Kadr+"OffsetY",p.OffsetY),new XAttribute(Kadr+"Projection",p.Projection),
+                new XAttribute(Kadr+"Constrain",p.Constrain),new XElement(Kadr+"Lines",lines)));
+        }
+
         static XElement Document(FileInfo raw,Crop c)
         {
+            bool perspective=!c.Perspective.IsDefault;
             var data=new XElement(Rdf+"Description",
                 new XAttribute(Rdf+"about",""),new XAttribute(XNamespace.Xmlns+"kadr",Kadr.NamespaceName),
-                new XAttribute(Kadr+"Version",Version),
+                new XAttribute(Kadr+"Version",perspective?PerspectiveVersion:CropVersion),
                 new XAttribute(Kadr+"RawLength",raw.Length),new XAttribute(Kadr+"RawWriteUtcTicks",raw.LastWriteTimeUtc.Ticks),
                 new XAttribute(Kadr+"Left",c.Left),new XAttribute(Kadr+"Top",c.Top),
                 new XAttribute(Kadr+"Width",c.Width),new XAttribute(Kadr+"Height",c.Height),
                 new XAttribute(Kadr+"Angle",c.Angle),new XAttribute(Kadr+"Turns",c.Turns),
                 new XAttribute(Kadr+"FlipX",c.FlipX),new XAttribute(Kadr+"FlipY",c.FlipY),new XAttribute(Kadr+"Aspect",c.Aspect));
+            if(perspective) data.Add(PerspectiveData(c.Perspective));
             return new XElement(Xmp+"xmpmeta",new XAttribute(XNamespace.Xmlns+"x",Xmp.NamespaceName),
                 new XAttribute(Xmp+"xmptk",Tool),new XElement(Rdf+"RDF",new XAttribute(XNamespace.Xmlns+"rdf",Rdf.NamespaceName),data));
         }
 
         // Only accept the exact Kadr envelope. Unknown properties may belong
         // to another application or a future schema and must not be discarded.
-        static XElement Only(XContainer parent,XName name,params XName[] attributes)
+        static XElement Exact(XNode node,XName name,params XName[] attributes)
         {
-            var element=parent.FirstNode as XElement;
-            if(element==null || element.Name!=name || element.NextNode!=null ||
+            var element=node as XElement;
+            if(element==null || element.Name!=name ||
                 element.Attributes().Count(a=>!a.IsNamespaceDeclaration)!=attributes.Length ||
                 attributes.Any(a=>element.Attribute(a)==null)) throw new InvalidDataException(Invalid);
             return element;
+        }
+
+        static XElement Only(XContainer parent,XName name,params XName[] attributes)
+        {
+            var element=Exact(parent.FirstNode,name,attributes);
+            if(element.NextNode!=null) throw new InvalidDataException(Invalid);
+            return element;
+        }
+
+        static GuideLine ReadLine(XNode node)
+        {
+            var line=Exact(node,Rdf+"li",Kadr+"X1",Kadr+"Y1",Kadr+"X2",Kadr+"Y2",Kadr+"Vertical");
+            if(line.FirstNode!=null) throw new InvalidDataException(Invalid);
+            return new GuideLine((double)line.Attribute(Kadr+"X1"),(double)line.Attribute(Kadr+"Y1"),
+                (double)line.Attribute(Kadr+"X2"),(double)line.Attribute(Kadr+"Y2"),(bool)line.Attribute(Kadr+"Vertical"));
+        }
+
+        static void ReadPerspective(XElement data,Perspective p)
+        {
+            var item=Only(Only(data,Kadr+"Perspective"),Rdf+"Description",
+                Kadr+"Mode",Kadr+"A",Kadr+"B",Kadr+"P",Kadr+"Q",Kadr+"Vertical",Kadr+"Horizontal",
+                Kadr+"Rotate",Kadr+"Aspect",Kadr+"Scale",Kadr+"OffsetX",Kadr+"OffsetY",Kadr+"Projection",Kadr+"Constrain");
+            string mode=(string)item.Attribute(Kadr+"Mode");
+            if(!Enum.TryParse(mode,out p.Mode) || Enum.GetName(typeof(PerspectiveMode),p.Mode)!=mode)
+                throw new InvalidDataException(Invalid);
+            p.A=(double)item.Attribute(Kadr+"A"); p.B=(double)item.Attribute(Kadr+"B");
+            p.P=(double)item.Attribute(Kadr+"P"); p.Q=(double)item.Attribute(Kadr+"Q");
+            p.Vertical=(double)item.Attribute(Kadr+"Vertical"); p.Horizontal=(double)item.Attribute(Kadr+"Horizontal");
+            p.Rotate=(double)item.Attribute(Kadr+"Rotate"); p.Aspect=(double)item.Attribute(Kadr+"Aspect");
+            p.Scale=(double)item.Attribute(Kadr+"Scale"); p.OffsetX=(double)item.Attribute(Kadr+"OffsetX");
+            p.OffsetY=(double)item.Attribute(Kadr+"OffsetY"); p.Projection=(double)item.Attribute(Kadr+"Projection");
+            p.Constrain=(bool)item.Attribute(Kadr+"Constrain");
+            p.Lines=Only(Only(item,Kadr+"Lines"),Rdf+"Seq").Nodes().Select(ReadLine).ToArray();
         }
 
         static Crop Parse(FileStream stream,FileInfo raw)
@@ -71,8 +125,9 @@ namespace RawDesk
                 var rdf=Only(meta,Rdf+"RDF");
                 var data=Only(rdf,Rdf+"Description",Rdf+"about",Kadr+"Version",Kadr+"RawLength",Kadr+"RawWriteUtcTicks",
                     Kadr+"Left",Kadr+"Top",Kadr+"Width",Kadr+"Height",Kadr+"Angle",Kadr+"Turns",Kadr+"FlipX",Kadr+"FlipY",Kadr+"Aspect");
-                if(data.FirstNode!=null || (string)meta.Attribute(Xmp+"xmptk")!=Tool ||
-                    (string)data.Attribute(Rdf+"about")!="" || (string)data.Attribute(Kadr+"Version")!=Version)
+                string version=(string)data.Attribute(Kadr+"Version");
+                if((string)meta.Attribute(Xmp+"xmptk")!=Tool || (string)data.Attribute(Rdf+"about")!="" ||
+                    (version!=PerspectiveVersion && (version!=CropVersion || data.FirstNode!=null)))
                     throw new InvalidDataException(Invalid);
                 if(!raw.Exists || raw.Length!=(long)data.Attribute(Kadr+"RawLength") ||
                     raw.LastWriteTimeUtc.Ticks!=(long)data.Attribute(Kadr+"RawWriteUtcTicks"))
@@ -84,6 +139,7 @@ namespace RawDesk
                     FlipX=(bool)data.Attribute(Kadr+"FlipX"), FlipY=(bool)data.Attribute(Kadr+"FlipY"),
                     Aspect=(string)data.Attribute(Kadr+"Aspect")
                 };
+                if(version==PerspectiveVersion) ReadPerspective(data,crop.Perspective);
                 Validate(crop);
                 return crop;
             }

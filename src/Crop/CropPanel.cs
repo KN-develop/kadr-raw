@@ -25,6 +25,7 @@ namespace RawDesk
             aspect=Q<ComboBox>("CropAspect"); gridMode=Q<ComboBox>("CropGrid");
             angleSlider=Q<Slider>("CropAngle"); degrees=Q<TextBox>("CropDegrees");
             customW=Q<TextBox>("CropWidth"); customH=Q<TextBox>("CropHeight");
+            SetPerspectiveControls();
             aspect.ItemsSource=new[]{L.T("Свободные"),L.T("Исходные"),L.T("1 : 1   ·   Квадрат"),"3 : 2","4 : 3","5 : 4","7 : 5","16 : 9",
                 "2 : 1","2 : 3","3 : 4","4 : 5","5 : 7","9 : 16","1 : 2",L.T("Свои пропорции…")};
             gridMode.ItemsSource=new[]{L.T("Правило третей"),L.T("Сетка"),L.T("Диагонали"),L.T("Без сетки")};
@@ -48,7 +49,12 @@ namespace RawDesk
             Click("CropCancel",CloseCrop);
             Click("CropApply",ApplyCrop);
             Click("CropSetRatio",delegate { SetCustomRatio(); });
-            Click("CropReset",delegate { draft=new Crop(); SetStraighten(false); SyncCrop(); });
+            Click("CropReset",delegate
+            {
+                var reset=new Crop();
+                reset.Perspective=RetainedPerspective(draft,reset);
+                draft=reset; SetStraighten(false); SyncCrop();
+            });
             Click("CropSwap",SwapAspect);
             Click("CropLock",ToggleCropLock);
             Click("CropLeft",delegate { RotateCrop(false); });
@@ -61,16 +67,19 @@ namespace RawDesk
             surface.MouseLeftButtonDown+=CropDown;
             surface.MouseMove+=(sender,e)=>CropMove(e.GetPosition(surface));
             surface.MouseLeftButtonUp+=CropUp;
-            surface.LostMouseCapture+=delegate { dragCrop=null; DrawCrop(); };
+            surface.LostMouseCapture+=delegate { dragCrop=null; guideDragging=false; DrawCrop(); };
         }
 
         void UpdateCropButton()
         {
             var b=B("CropButton");
             b.IsEnabled=current!=null && current.IsRaf && local!=null && local.Image!=null && (!busy || runningProof!=null);
-            bool applied=b.IsEnabled && !local.Crop.IsEmpty;
+            bool applied=b.IsEnabled && local.Crop.HasFraming;
             b.Foreground=applied?Gold:Light;
             b.ToolTip=applied?L.T("Изменить сохранённое кадрирование · C"):L.T("Кадрировать и выровнять текущий RAF · C");
+            var geometry=B("PerspectiveButton");
+            geometry.IsEnabled=b.IsEnabled;
+            geometry.Foreground=b.IsEnabled && !local.Crop.Perspective.IsIdentity?Gold:Light;
         }
         void OpenCrop()
         {
@@ -82,13 +91,16 @@ namespace RawDesk
             Show("CropSurface",true); Show("CropPanel",true); Show("CropActions",true);
             Show("OptionsScroll",false); Show("ExportPanel",false);
             Q<ScrollViewer>("CropPanel").ScrollToHome();
-            SetStraighten(false); SyncCrop(); UpdateBars();
-            T("Keys").Text=L.T("X  Ориентация      O  Сетка      Enter  Применить      Esc  Отмена");
+            SetPerspectiveTab(false); SyncCrop(); UpdateBars();
+            T("Keys").Text=L.T("C  Кадрирование      P  Перспектива      O  Сетка      Enter  Применить      Esc  Отмена");
             surface.Focus();
         }
         void CloseCrop()
         {
             if(!Cropping) return;
+            CancelAlignment();
+            ResetWarp();
+            guideDragging=false;
             draft=angleStart=aspectStart=dragCrop=null;
             surface.ReleaseMouseCapture();
             Q<Image>("CropPicture").Source=null;
@@ -102,16 +114,24 @@ namespace RawDesk
         }
         void ApplyCrop()
         {
-            if(!Cropping || !ReadAngle()) return;
+            if(!Cropping || detecting) return;
+            CommitPerspectiveField();
+            if(!ReadAngle()) return;
             if(aspect.SelectedIndex==Aspects.Length-1 && !SetCustomRatio()) return;
             if(!CropGeometry.Contains(draft,cropArea.Width,cropArea.Height))
             { Note(L.T("Рамка выходит за границы кадра.")); return; }
             var next=draft.Copy();
+            if(next.Perspective.Mode==PerspectiveMode.Guided && next.Perspective.Lines.Length<2)
+            {
+                if(next.Perspective.Lines.Length==1)
+                { Note(L.T("Добавьте вторую направляющую или уберите первую.")); return; }
+                next.Perspective.ClearAlignment();
+            }
             try { CropStore.Save(current.FilePath,next); }
             catch(Exception e) { Error(L.T("Не удалось сохранить кадрирование. ")+e.Message); return; }
             CloseCrop();
             ShowSavedCrop(current,next);
-            Note(next.IsEmpty?L.T("Кадрирование сброшено"):L.T("Кадрирование сохранено   ·   ")+current.Name);
+            Note(next.IsEmpty?L.T("Геометрия сброшена"):L.T("Геометрия сохранена   ·   ")+current.Name);
         }
         void ShowSavedCrop(Frame frame,Crop crop)
         {
@@ -221,7 +241,7 @@ namespace RawDesk
             aspect.SelectedIndex=n<0?Aspects.Length-1:n;
             Show("CropCustom",n<0);
             Highlight(B("CropFlipX"),draft.FlipX); Highlight(B("CropFlipY"),draft.FlipY);
-            ShowLock(); SyncAngle(); DrawCrop();
+            ShowLock(); SyncAngle(); SyncPerspective(); DrawCrop();
         }
         void SwapAspect()
         {
@@ -241,6 +261,7 @@ namespace RawDesk
             var old=draft.Copy();
             draft.Turns=(old.Turns+(right?1:3))%4;
             draft.FlipX=old.FlipY; draft.FlipY=old.FlipX;
+            draft.Perspective.Turn(right);
             draft.Top=right?old.Left:Math.Max(0,1-old.Left-old.Width);
             draft.Left=right?Math.Max(0,1-old.Top-old.Height):old.Top;
             draft.Width=old.Height; draft.Height=old.Width;
@@ -251,6 +272,7 @@ namespace RawDesk
         {
             if(horizontal) { draft.FlipX=!draft.FlipX; draft.Left=Math.Max(0,1-draft.Left-draft.Width); }
             else { draft.FlipY=!draft.FlipY; draft.Top=Math.Max(0,1-draft.Top-draft.Height); }
+            draft.Perspective.Mirror(horizontal);
             draft.Angle=-draft.Angle; SyncCrop();
         }
         void CropKey(KeyEventArgs e)
@@ -258,18 +280,23 @@ namespace RawDesk
             if(aspect.IsDropDownOpen || gridMode.IsDropDownOpen) return;
             if(e.Key==Key.Escape)
             {
-                if(straighten) SetStraighten(false);
+                if(guideDragging) EndGuideDrag();
+                else if(straighten) SetStraighten(false);
                 else CloseCrop();
             }
             else if(e.Key==Key.Enter)
             {
                 if(e.IsRepeat) { e.Handled=true; return; }
-                if(Keyboard.FocusedElement==degrees) { if(ReadAngle()) surface.Focus(); }
+                if(CommitPerspectiveField()) surface.Focus();
+                else if(Keyboard.FocusedElement==degrees) { if(ReadAngle()) surface.Focus(); }
                 else if(Keyboard.FocusedElement==customW || Keyboard.FocusedElement==customH)
                 { if(SetCustomRatio()) surface.Focus(); }
                 else ApplyCrop();
             }
             else if(Keyboard.FocusedElement is TextBox) return;
+            else if(Guiding && (e.Key==Key.Back || e.Key==Key.Delete)) RemoveLine(draft.Perspective.Lines.Length-1);
+            else if(e.Key==Key.P && !e.IsRepeat) SetPerspectiveTab(true);
+            else if(e.Key==Key.C && perspectiveTab && !e.IsRepeat) SetPerspectiveTab(false);
             else if(e.Key==Key.System && e.SystemKey==Key.A && Keyboard.Modifiers==ModifierKeys.Alt && !e.IsRepeat) ToggleCropLock();
             else if(e.Key==Key.X && !e.IsRepeat) SwapAspect();
             else if(e.Key==Key.O && !e.IsRepeat) gridMode.SelectedIndex=(gridMode.SelectedIndex+1)%gridMode.Items.Count;

@@ -36,9 +36,23 @@ namespace RawDesk
             return list;
         }
 
+        static CheckBox GeometryChoice(StackPanel panel,PasteFields field,string title,PasteFields available,PasteFields selected)
+        {
+            var choice=new CheckBox { Name="Paste"+field, Content=title, IsEnabled=(available & field)!=0,
+                IsChecked=(selected & field)!=0, FontWeight=FontWeights.SemiBold, MinHeight=32 };
+            var row=new DockPanel();
+            Dock(row,choice);
+            if(!choice.IsEnabled) row.Children.Add(new TextBlock { Text=L.T("Нет в исходном кадре"),
+                Foreground=Muted, FontSize=12, HorizontalAlignment=HorizontalAlignment.Right, VerticalAlignment=VerticalAlignment.Center });
+            panel.Children.Add(row);
+            return choice;
+        }
+
         void PasteDialog(Frame[] targets)
         {
-            var available=(copiedAdjustments==null?0:PasteFields.Correction) | (copiedCrop==null?0:PasteFields.Crop);
+            var available=copiedAdjustments==null?0:PasteFields.Correction;
+            if(copiedCrop!=null && copiedCrop.HasFraming) available|=PasteFields.Crop;
+            if(copiedCrop!=null && !copiedCrop.Perspective.IsDefault) available|=PasteFields.Perspective;
             var selected=State.PasteSelection & available;
             if(selected==0) selected=available;
             var panel=new StackPanel { Margin=new Thickness(22,16,22,18) };
@@ -54,7 +68,7 @@ namespace RawDesk
             var row=new DockPanel();
             var fields=CorrectionChoices(selected);
             var scroll=new ScrollViewer { Content=fields, Visibility=Visibility.Collapsed,
-                VerticalScrollBarVisibility=ScrollBarVisibility.Auto, MaxHeight=Math.Max(96,SystemParameters.WorkArea.Height-300) };
+                VerticalScrollBarVisibility=ScrollBarVisibility.Auto, MaxHeight=Math.Max(96,SystemParameters.WorkArea.Height-332) };
             var expand=new Button { Name="PasteExpand", Style=(Style)Win.FindResource("flat"), IsEnabled=group.IsEnabled,
                 Focusable=true, HorizontalContentAlignment=HorizontalAlignment.Right, Padding=new Thickness(6,3,4,3),
                 ToolTip=L.T("Выбрать параметры коррекции") };
@@ -77,13 +91,8 @@ namespace RawDesk
             };
             Dock(row,group); row.Children.Add(expand);
             panel.Children.Add(row); panel.Children.Add(scroll);
-            var crop=new CheckBox { Name="PasteCrop", Content=L.T("Кадрирование"), IsEnabled=copiedCrop!=null,
-                IsChecked=(selected & PasteFields.Crop)!=0, FontWeight=FontWeights.SemiBold, MinHeight=32 };
-            var cropRow=new DockPanel();
-            Dock(cropRow,crop);
-            if(!crop.IsEnabled) cropRow.Children.Add(new TextBlock { Text=L.T("Нет в исходном кадре"),
-                Foreground=Muted, FontSize=12, HorizontalAlignment=HorizontalAlignment.Right, VerticalAlignment=VerticalAlignment.Center });
-            panel.Children.Add(cropRow);
+            var crop=GeometryChoice(panel,PasteFields.Crop,L.T("Кадрирование"),available,selected);
+            var perspective=GeometryChoice(panel,PasteFields.Perspective,L.T("Перспектива"),available,selected);
             panel.Children.Add(SeparatorLine());
             var hint=Text(L.T("Выбранные параметры заменят текущие значения."),12,Muted);
             hint.TextWrapping=TextWrapping.Wrap; hint.Margin=new Thickness(0,0,0,14);
@@ -100,6 +109,7 @@ namespace RawDesk
             Action update=delegate
             {
                 selected=crop.IsChecked==true?PasteFields.Crop:0;
+                if(perspective.IsChecked==true) selected|=PasteFields.Perspective;
                 int n=0;
                 foreach(var box in boxes)
                     if(box.IsChecked==true) { selected|=(PasteFields)box.Tag; n++; }
@@ -114,6 +124,7 @@ namespace RawDesk
             };
             foreach(var box in boxes) box.Click+=delegate { update(); };
             crop.Click+=delegate { update(); };
+            perspective.Click+=delegate { update(); };
             update();
 
             bool savingPaste=false;

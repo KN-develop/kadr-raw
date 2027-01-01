@@ -64,6 +64,7 @@ namespace RawDesk
             string tempRoot=Path.GetFullPath(Path.Combine("build","folders-"+Guid.NewGuid().ToString("N")));
             Store.Root=tempRoot;
             var state=Store.LoadWorkspace();
+            state.CheckRafOnOpen=false;
             var shell=new Shell(state);
             var win=shell.Win;
             try

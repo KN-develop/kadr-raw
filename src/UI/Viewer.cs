@@ -47,6 +47,7 @@ namespace RawDesk
                 SelectCard(pos,modifiers);
             };
             strip.PreviewMouseUp+=StripMenu;
+            stage.PreviewMouseUp+=ViewerMenu;
             picture.RenderTransform=imageOffset;
             picture.SizeChanged+=delegate { RefreshHistogramPoint(); };
             stage.SizeChanged+=delegate { Scale(); };
@@ -100,6 +101,7 @@ namespace RawDesk
                 DisplayInfo();
             }
             current=target;
+            Q<Border>("RafWarning").DataContext=current;
             if(changed || target==null)
             {
                 revision++; ReadFileSettings();
@@ -299,10 +301,15 @@ namespace RawDesk
                 if(e.Key!=Key.System) e.Handled=true;
                 return;
             }
-            if(Cropping) { CropKey(e); return; }
+            if(Cropping)
+            {
+                if(Keyboard.Modifiers!=ModifierKeys.Control || (e.Key!=Key.C && e.Key!=Key.V)) CropKey(e);
+                return;
+            }
             if(Keyboard.FocusedElement is TextBox) return;
             var combo=Keyboard.FocusedElement as ComboBox;
             if((combo!=null && combo.IsDropDownOpen) || Keyboard.FocusedElement is ComboBoxItem) return;
+            if(FileShortcut(e.Key,Keyboard.Modifiers,e.IsRepeat)) { e.Handled=true; return; }
             bool raw=edit && current!=null && current.IsRaf && !busy;
             if(e.Key==Key.Enter && Keyboard.Modifiers==ModifierKeys.Shift)
             {
@@ -350,6 +357,7 @@ namespace RawDesk
                 case Key.F11: Fullscreen(); break;
                 case Key.Z: Zoom(zoom==0?1:0); break;
                 case Key.C: if(edit && !e.IsRepeat && B("CropButton").IsEnabled) OpenCrop(); break;
+                case Key.P: if(edit && !e.IsRepeat && B("PerspectiveButton").IsEnabled) OpenPerspective(); break;
                 case Key.NumPad0: Zoom(0); break;
                 case Key.Space: Compare(true); break;
                 // Confirmation or the shell's Recycle Bin can consume the key-up

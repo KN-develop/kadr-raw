@@ -1,4 +1,4 @@
-# Kadr RAW 0.9.8 · Windows x64
+# Kadr RAW 0.9.9 · Windows x64
 
 **Made by photographers, for photographers.**
 
@@ -12,7 +12,7 @@ Send suggestions, camera compatibility questions and bug reports to the develope
 
 ## Compatibility
 
-You can cull photos, manage local recipes and view saved previews without a connected camera. Generating a new preview or exporting a RAF to JPEG requires a compatible FUJIFILM camera connected over USB.
+You can cull and copy photos, crop RAFs, correct perspective, manage local recipes and view saved previews without a connected camera. Generating a new preview or exporting a RAF to JPEG requires a compatible FUJIFILM camera connected over USB.
 
 The app accepts photos from FUJIFILM (RAF), Nikon (NEF), Canon (CR2 and CR3), and Sony (ARW, SR2, SRF), DNG files from a variety of cameras and smartphones, and files with the extensions `.raw`, `.jpg`, and `.jpeg`.
 
@@ -42,7 +42,7 @@ On a fresh installation, **Local recipes** is empty. To add a recipe, save your 
 
 **Starting with version 0.8.2**, press **F1** and click **Check for updates**. Kadr RAW queries GitHub for the latest stable release. It never checks in the background.
 
-If a newer version is available, Help shows the version number and a **Release notes** link. Finish cropping and any camera operations, then click **Update**. Only then does the app download the appropriate installer or ZIP and compare its SHA-256 checksum with the one from GitHub. To cancel the download, close Help. After verification, Kadr RAW closes, installs the update, and restarts. Windows may ask for administrator permission for an all-users installation.
+If a newer version is available, Help shows the version number and a **Release notes** link. Finish editing the photo, copying files and using the camera, then click **Update**. Only then does the app download the appropriate installer or ZIP and compare its SHA-256 checksum with the one from GitHub. To cancel the download, close Help. After verification, Kadr RAW closes, installs the update, and restarts. Windows may ask for administrator permission for an all-users installation.
 
 ## Interface language
 
@@ -59,6 +59,15 @@ Include the copyright notice and license text in all copies or substantial porti
 The full license text is available in English in `LICENSE.txt` and under **F1 → MIT License**. This summary is for reference.
 
 ## Culling without a camera
+
+**RAF integrity check.** When you open a folder containing RAF files, Kadr RAW offers to check them. Select **Don't ask again** and click **Yes** or **No** to remember your answer for future folders. Closing the prompt without answering leaves the setting unchanged. To change it, go to **Settings → Check RAFs when opening a folder**.
+
+In **Cull**, click **Check file integrity** above the delete button to check every RAF in the current folder, including those hidden by filters. You can keep culling. Progress, a cancel button and the final counts appear below the filmstrip. Changing folders stops the check. The original files and color labels stay intact.
+
+- **!** marks a potentially damaged RAF. Hover over the thumbnail or open the photo to see the reason. The embedded JPEG preview can look fine even when the sensor data is damaged.
+- **?** means the file changed or could not be read. Reopen the folder and run the check again.
+
+Kadr RAW checks the RAF header and section boundaries. For recognized uncompressed 12-bit and 14-bit layouts it also looks for empty sensor data, blocks filled with FF bytes, repeated blocks and shifted rows. The summary counts header-only checks separately for compressed or unfamiliar layouts. The check cannot detect every kind of damage. It skips JPEGs and other RAW formats.
 
 The app first looks for an embedded JPEG preview, which requires no extra codecs. For NEF, CR2, CR3, ARW, SR2, SRF, DNG, and RAW files without a usable preview, the app tries a compatible RAW codec installed in Windows, such as Raw Image Extension. Several formats share the `.raw` extension. If neither a preview nor a compatible codec is available, the file stays in the filmstrip without an image. You can still select and label it.
 
@@ -82,6 +91,14 @@ A turquoise line connects adjacent thumbnails of a raw file and its JPEGs. For e
 
 In **Cull**, enable **Label linked JPEGs** below the color labels to apply or clear a RAW file’s label on all its JPEGs, including those hidden by a filter. For example, labeling `DSCF3953.RAF` red also labels both JPEGs in the example red. Changing a JPEG’s label affects only that JPEG. **Ctrl+Z** restores each photo’s previous color. The app remembers this option, which is off by default.
 
+### Copying files
+
+1. In **Cull** or **Develop**, select photos and press **Ctrl+C**. You can also right-click the main photo or a selected thumbnail and choose **Copy files** to copy the whole selection. Choosing **Copy files** on an unselected thumbnail copies only that file. To copy a RAW and its companion JPEG, select both.
+2. Open the destination folder and press **Ctrl+V**, click the paste button next to **Folder**, or right-click and choose **Paste files**. In an empty folder, right-click the center of the window. You can also copy files to and from Windows File Explorer.
+3. Kadr RAW selects the new copies in the filmstrip. If a name is taken, the app adds `_1`, `_2` and so on. When you copy a RAW and JPEG with the same base name together, both get the same suffix. To interrupt a batch, click **Stop after this photo**. Hover over the summary in the status bar for details of any errors.
+
+The Windows clipboard transfers only the original files in supported RAW and JPEG formats. Labels, edits, crops and perspective settings in Kadr RAW stay with the originals. The app skips folders and unsupported files. It cannot paste text or screenshots from the clipboard.
+
 ### Moving multiple files to the Recycle Bin
 
 Pressing **Delete** or choosing **Delete** on a selected thumbnail acts on the selection. In **Develop**, only `.jpg` and `.jpeg` files in a mixed selection move to the Recycle Bin. The RAFs stay selected. Choosing **Delete** on a thumbnail outside the selection affects that file alone. **Label linked JPEGs** leaves your selection unchanged.
@@ -100,6 +117,7 @@ After moving a file, the app tells you where it went. In the Windows Recycle Bin
 | ← / →, Home / End | Go to the previous / next photo or the first / last photo |
 | Shift + ← / →, Shift + Home / End | Extend or shrink the selected range |
 | Ctrl+A / Ctrl+D | Select all visible files / clear the selection |
+| Ctrl+C / Ctrl+V | Copy selected files / paste copies into the current folder |
 | Esc or click the selection count | Keep only the current photo selected. In full screen, Esc first returns to the normal window |
 | 6, 7, 8, 9, 5 | Apply a red, yellow, green, blue, or purple label, respectively. These keys also work with Ctrl |
 | 0 / Ctrl+Z | Remove the label / undo the last label change in the current folder |
@@ -110,9 +128,10 @@ After moving a file, the app tells you where it went. In the Windows Recycle Bin
 | Ctrl+S | Save a named recipe in Develop |
 | Enter or Ctrl+E | Develop the selected RAF files and save JPEGs alongside the originals |
 | Shift+Enter / hold Space | Generate a preview using the camera / compare with the embedded preview |
-| C | Open Crop for the current RAF file |
+| C / P | Open Crop / Perspective for the current RAF in **Develop** |
 | X / Alt+A / O | In Crop, swap width and height, lock the aspect ratio, or cycle through grids |
-| Enter / Esc in Crop | Apply the crop / cancel changes |
+| Backspace / Delete in **Guided** mode | Remove the last guide |
+| Enter / Esc in the editor | Apply the crop and perspective / cancel changes |
 | F1 | Help and update checks |
 
 ## Active adjustments
@@ -123,7 +142,7 @@ In **Develop**, each RAF file has its own settings. The first time you open a ph
 
 In **Develop**, select a RAF and add other photos using the thumbnail checkboxes or **Ctrl+click**. Use **Shift+click** for a range or **Ctrl+A** for all visible files. As long as the current RAF stays selected, it stays on screen without triggering another preview. If the selection includes both RAFs and JPEGs, the current photo is a RAF.
 
-**Adding photos to the selection does not copy adjustments.** Edits you make after selecting photos apply to all selected RAFs. Kadr RAW skips JPEGs. Each photo keeps its own labels and crop.
+**Adding photos to the selection does not copy adjustments.** Changes in **Active adjustments** apply to all selected RAFs. Kadr RAW skips JPEGs. Each photo keeps its own labels, crop and perspective settings.
 
 - **Choosing a recipe.** Choose a bank (C1–C7) under **Camera banks** or click a recipe in the **Local recipes** list. Each selected RAF gets an independent copy of the full settings, including all white balance shifts, and a link to the source. **Each photo keeps its own exposure compensation.**
 - **Adjusting individual settings.** Each selected RAF gets the new value for just the setting you change. For example, setting exposure compensation to +2/3 EV gives them all +2/3 EV while preserving each photo’s sharpness and white balance.
@@ -135,19 +154,19 @@ Kadr RAW saves edits on your PC and restores them when you return to the photo, 
 - **Camera bank.** Changing any setting except EV removes the bank link and highlight. Both return when the settings match the bank again.
 - **Local recipe.** When the photo’s settings differ from the recipe, its name is highlighted and marked **modified**. The link stays in place. Changing only EV does not trigger this label.
 
-Click **Restore settings from file** to clear adjustments for the current RAF only, including EV and its link to a source, even when several photos are selected. The app restores the original settings and embedded preview. The crop is saved separately. To return to the embedded preview while keeping your edits, click **Reset preview** above the photo. Both commands remove the full-resolution and fast previews for the current RAF from the cache. To compare temporarily with the original, hold **Space**.
+Click **Restore settings from file** to clear adjustments for the current RAF only, including EV and its link to a source, even when several photos are selected. The app restores the original settings and embedded preview. The app saves crop and perspective settings separately. To return to the embedded preview while keeping your edits, click **Reset preview** above the photo. Both commands remove the full-resolution and fast previews for the current RAF from the cache. To compare temporarily with the original, hold **Space**.
 
 To send settings from the open RAF directly to your camera, click **Write photo settings to camera…**. Check the filename, choose a bank (C1–C7), and click **Write to C… and verify**. The app sends supported settings from the file along with your edits. You can skip saving a recipe to the library.
 
 ### Copying settings between photos
 
-1. In **Develop**, right-click a RAF thumbnail and choose **Copy settings**. The app copies that photo’s adjustments and applied crop. You can also copy a crop from a photo with no other edits.
+1. In **Develop**, right-click a RAF thumbnail or the main photo and choose **Copy settings**. Kadr RAW remembers that photo’s adjustments, crop and perspective. You can copy a perspective correction even if the photo has no other edits.
 2. Right-click another RAF thumbnail and choose **Paste settings…**. If the photo is selected, the app applies the settings to all selected RAFs. If it is outside the selection, only that photo receives the settings. Kadr RAW skips the source photo, JPEGs, and other file formats.
-3. The first time you paste, **Adjustments** is collapsed with all settings selected. Click the arrow beside the count to choose individual settings. For example, clear the exposure checkbox to keep each photo’s EV. **White balance** includes the mode, temperature and shifts.
-4. Select **Crop** to transfer the crop, rotation, straightening and flips. Clear **Adjustments** to paste just the crop. Options missing from the source photo are disabled.
+3. On the first paste, Kadr RAW selects all available **Adjustments** and keeps the section collapsed. Click the arrow beside the count to choose individual settings. For example, clear the exposure checkbox to keep each photo’s EV. **White balance** includes the mode, temperature and shifts.
+4. **Crop** and **Perspective** work independently. **Crop** transfers the frame, rotation, straightening and flips. **Perspective** transfers the correction and guides using the orientation you see on screen for each destination photo. Select only **Perspective** to keep each photo’s crop. If you select only **Crop**, existing guides rotate and flip with each photo. Options missing from the source are disabled.
 5. Click **Paste**. Kadr RAW remembers your choices across sessions. **Cancel** leaves the photos and your previous choices unchanged.
 
-Pasting a complete recipe or bank retains its link even when you exclude exposure. For manual adjustments, Kadr RAW takes each destination RAF’s original settings into account. The copied settings stay available until you close the app. Labels and original files stay intact.
+Pasting a complete recipe or bank retains its link even when you exclude exposure. For manual adjustments, Kadr RAW takes each destination RAF’s original settings into account. Kadr RAW keeps the copied settings separate from files on the Windows clipboard until you close the app. Labels and original files stay intact.
 
 ## Crop
 
@@ -155,13 +174,28 @@ Pasting a complete recipe or bank retains its link even when you exclude exposur
 2. The crop starts with the original aspect ratio locked. Click the lock or press **Alt+A** to unlock or lock the current ratio. You can also choose a preset or enter your own ratio. Click **⇄** or press **X** to switch the crop between portrait and landscape.
 3. Drag the edges or corners of the crop box. Hold **Alt** to resize from the center. When the ratio is unlocked, hold **Shift** to keep the current ratio temporarily. Drag inside the box or use the arrow keys to move it. Hold **Shift** with the arrow keys to move in larger steps.
 4. To rotate the photo, move outside the box and drag when the curved double-headed arrow appears. You can also use the slider or enter an angle from −45° to +45°. Click **Straighten along a line** and draw along the horizon or a vertical edge. You can also rotate in 90° steps, flip the image, and display grids. The output JPEG dimensions appear below the aspect ratio controls.
-5. Click **Apply**, press **Enter**, or double-click inside the box. Click **Cancel** or press **Esc** to restore the previous crop. Apply changes before switching photos. To remove the crop, choose **Reset → Apply**.
+5. Click **Apply**, press **Enter**, or double-click inside the box. Click **Cancel** or press **Esc** to restore the previous crop. Apply changes before switching photos. To remove just the framing, rotation and flips, choose **Reset → Apply** on the **Crop** tab.
 
-Each RAF file keeps its own crop, including during batch development. Once you apply a crop, the filmstrip thumbnail, the embedded preview and the comparison view you see while holding Space all show the same area. The app applies the crop on the PC to the image returned by the camera. Cropped JPEGs are re-encoded at quality 97. With no crop, the app saves the camera's JPEG without re-encoding it.
+## Perspective
 
-When you apply a crop, the app saves the settings in `data\crops\<key>.kadr.xmp`. The key depends on the full path to the RAF file. When transferring your work to another computer, copy the `data` folder and preserve the photos' full paths, including drive letters and filenames, and modification dates. Moving or renaming a RAF file breaks the link to its saved crop. The app reports a mismatch if the file size or modification date changes.
+In **Develop**, select a RAF and click **Perspective** or press **P**. For example, try **Vertical** to straighten the sides of a building that appear to converge at the top. Press **C** and **P** to switch between Crop and Perspective. Both tabs edit the current RAF, even when you have several photos selected.
+
+- **Auto** balances the horizon and perspective. **Level** straightens the horizon, **Vertical** straightens vertical lines, and **Full** aligns both axes. If the app cannot find enough distinct edges, it keeps the previous correction.
+- **Guided** lets you draw two to four guides, up to two per axis. Start with two well-separated edges of a building. The app identifies the axis from the direction of each line. If needed, add horizontal guides along the roofline and the base. Drag the endpoints to adjust them using the magnifier. Right-click a line to remove it, or press **Backspace** or **Delete** to remove the last guide.
+- **Manual adjustments** work on their own or alongside alignment. Adjust vertical and horizontal perspective, rotation up to ±10°, aspect, scale and X/Y offsets. **Projection** reduces stretching near the edges of wide-angle photos. Double-click a slider or its label to reset that value.
+- **Constrain crop** is enabled by default and zooms in to fill the frame. Turn it off to leave empty areas white, including in the exported JPEG. Select **Show original geometry** to compare the photo with and without perspective correction.
+
+**Off** clears the alignment and guides while preserving manual adjustments. **Reset** on the **Perspective** tab also clears manual perspective adjustments and keeps the crop. Click **Apply** or press **Enter** to save changes from both tabs, or click **Cancel** to discard them.
+
+### Saving and exporting
+
+Each RAF keeps its own crop and perspective settings. They apply to the thumbnail, the embedded preview and the preview from the camera. Holding **Space** to compare previews keeps the geometry unchanged. For single and batch exports, Kadr RAW applies the changes on the PC to the full-resolution JPEG returned by the camera. If the geometry changes, the app re-encodes the JPEG at quality 97. If the framing, orientation and perspective leave the image unchanged, the app saves the camera JPEG without re-encoding it.
+
+When you click **Apply**, Kadr RAW saves the crop, perspective settings and guides in `data\crops\<key>.kadr.xmp`. The key depends on the full path to the RAF file. When transferring your work to another computer, copy the `data` folder and preserve the photos' full paths, including drive letters and filenames, and modification dates. Moving or renaming a RAF file breaks the link to its saved settings. The app reports a mismatch if the file size or modification date changes.
 
 If there is no crop in `data\crops`, the app can read a sidecar from an earlier version, such as `DSCF0001.RAF.kadr.xmp` alongside the photo. **Reset → Apply** overrides that crop as well. The original sidecar and any Adobe sidecar such as `DSCF0001.xmp` stay untouched.
+
+**Compatibility with earlier versions.** Changing perspective settings saves the crop file in XMP v2 format. Versions before 0.9.9 cannot read this file. To use the crop in an earlier version, reset perspective and click **Apply** in the current version first. Ordinary crops still use XMP v1.
 
 ## Local recipes
 
@@ -264,13 +298,13 @@ Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure c
 
 When you return to a RAF in **Develop**, Kadr RAW checks the source file, the development settings including EV, and the **Fast preview** setting. If they all match, the saved preview appears without another camera request. This works even after a restart, with **Auto preview** off or with the camera disconnected. If there is no match and **Auto preview** is off, the app shows the embedded RAF preview.
 
-For each RAF, Kadr RAW keeps the latest full-resolution preview and the latest fast preview separately in `data\preview-cache`. It stores uncropped JPEGs and applies the current crop on screen. The cache is for viewing only. Export always uses the camera to develop the RAF again.
+For each RAF, Kadr RAW keeps the latest full-resolution preview and the latest fast preview separately in `data\preview-cache`. It keeps the camera JPEGs and applies the current crop and perspective on screen. The cache is for viewing only. Export always uses the camera to develop the RAF again.
 
-Filmstrip thumbnails share this cache. Once the camera generates a preview, the thumbnail shows the processed photo with its recipe and crop. When you reopen the folder, the filmstrip looks for a preview matching each RAF’s adjustments and the selected quality. If none is available, it shows the embedded preview with the saved crop. Scrolling the filmstrip never triggers USB development.
+Filmstrip thumbnails share this cache. Once the camera generates a preview, the thumbnail shows the processed photo with its recipe, crop and perspective. When you reopen the folder, the filmstrip looks for a preview matching each RAF’s adjustments and the selected quality. If none is available, it shows the embedded preview with the saved crop and perspective. Scrolling the filmstrip never triggers USB development.
 
 Click the gear icon in the upper-right corner. Under **Preview cache**, set **Disk space limit** to 1, 2, 5, 10 or 20 GB and click **Save**. The default is **2 GB**. When the cache exceeds its limit, Kadr RAW removes the least recently used previews first.
 
-**Cached JPEGs contain your photos and their EXIF metadata.** To remove all cached previews, wait for any USB transfer to finish, click **Clear cache…** in the same settings section and confirm. The current preview stays on screen. Your originals, photo adjustments, crops and exported JPEGs stay intact.
+**Cached JPEGs contain your photos and their EXIF metadata.** To remove all cached previews, wait for any USB transfer to finish, click **Clear cache…** in the same settings section and confirm. The current preview stays on screen. Your originals, photo adjustments, crops, perspective settings and exported JPEGs stay intact.
 
 ## Developing photos over USB
 
@@ -279,7 +313,7 @@ Click the gear icon in the upper-right corner. Under **Preview cache**, set **Di
 3. Select a RAF file shot with the same camera model. If needed, click **Preview** or enable **Auto preview**. Generating a preview leaves the photo folder and the camera's shooting banks untouched.
 4. Click **Save JPEG alongside RAF** or press Enter to save a JPEG in the original folder. Your current photo, preview, and selection stay in place. Select the new JPEG in the filmstrip to view it. Click **Back to RAF** to resume editing the original. If a JPEG with that name already exists, the app adds `_1`, then `_2`, and so on. Click **…** next to the main button to choose another folder.
 5. Click **Develop selected RAFs** or press **Enter** to process just the selected RAFs. The app skips JPEGs. Before starting, check the RAF count and destination folder. Your selection and current photo stay in place after batch development.
-6. **Filtered** processes every RAF file in the current filmstrip, including files outside the selection. With no filters active, this includes all RAF files in the open folder. Both commands use **each RAF’s own adjustments, exposure compensation and crop**. For RAFs without adjustments, Kadr RAW uses the original settings from each file. Filters stay in place. Click **All** if the filters hide the new JPEGs.
+6. **Filtered** processes every RAF file in the current filmstrip, including files outside the selection. With no filters active, this includes all RAF files in the open folder. Both commands use **each RAF’s own adjustments, exposure compensation, crop and perspective**. For RAFs without adjustments, Kadr RAW uses the original settings from each file. Filters stay in place. Click **All** if the filters hide the new JPEGs.
 7. To interrupt a batch, click **Stop after this photo**. Keep the camera on and the cable connected during transfers.
 
 For export, the app always requests a full-resolution Fine JPEG at size L (3:2) in sRGB, even with **Fast preview** on. Output dimensions depend on the camera model and crop. HDR is unsupported. If you select a higher DR than the original allows, the app uses the maximum available for that photo and displays a notice. The recipe stays unchanged. An error stops the batch. If USB communication fails, check the connection mode, cable, camera model, RAF compatibility, and other apps using the camera. For troubleshooting, save the error message, including the command or field number.
@@ -302,7 +336,7 @@ Files and folders appear in `data` as you use the app.
 - `workspace.json.bak` and `presets.json.bak` hold the previous saved versions of the corresponding files.
 - `labels` stores color labels by folder path and filename. Original photo metadata stays unchanged. Labels do not automatically follow files when you move or rename them.
 - `edits` stores the adjustments for each edited RAF file, including EV and any link to a source. The app restores them when the full path, file size, and modification date match.
-- `crops` holds crop settings for individual RAF files.
+- `crops` holds the crop, perspective settings and guides for each RAF.
 - `backups` holds camera bank backups. The default folder for exporting recipes is `exports`.
 - `proof` holds temporary preview JPEGs. The app deletes these temporary files after reading them.
 - `preview-cache` stores [saved previews](#preview-cache) and their EXIF metadata between sessions. Exported JPEGs go in a separate location alongside the RAF files or in the folder you choose.
@@ -318,7 +352,7 @@ If you installed for your account only, you can select the data to remove. Both 
 - **Delete application settings** removes `data\workspace.json` and `workspace.json.bak`, including the last settings read from the camera banks and local copies of C1–C7.
 - **Delete saved recipes (presets)** removes `data\presets.json` and `presets.json.bak`. Selecting it warns you that deletion cannot be undone. Choose **No, keep recipes** or close the warning to uncheck the box. Even after **Yes, delete**, the files stay in place until you confirm the uninstall.
 
-Photos, labels, individual RAF edits, crops, exported recipes, camera bank backups, and older archives such as `workspace.v1.json` are always kept. You can remove the portable ZIP version manually and keep its `data` folder.
+Photos, labels, individual RAF edits, crops, perspective settings, exported recipes, camera bank backups, and older archives such as `workspace.v1.json` are always kept. You can remove the portable ZIP version manually and keep its `data` folder.
 
 ## Building and testing
 
@@ -340,7 +374,7 @@ Close the copy you are updating before using `-Install`. This switch copies file
 ### Repository layout
 
 - `src/Shell.cs` and `src/Shell.xaml` define the main window and its layout. `src/UI` contains the panels, dialogs, culling tools, and development controls. The English translation is in `src/Languages/en.json`.
-- `src/Camera` handles USB communication, camera banks, and development. `src/Photos` handles photo loading, metadata, and the Recycle Bin. `src/Crop` implements cropping.
+- `src/Camera` handles USB communication, camera banks, and development. `src/Photos` handles photo loading, integrity checks, file copying, metadata, and the Recycle Bin. `src/Crop` handles cropping and perspective correction.
 - `src/Recipes` contains the data models and FP1 importer. `src/Storage/Store.cs` defines the data path and handles saving settings.
 - `tests` groups tests by feature. `installer/KadrRAW.iss` is the installer script. `build` holds the compiled app, test executable, and screenshots. `dist` holds the release archives and installer.
 

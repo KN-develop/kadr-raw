@@ -48,7 +48,8 @@ namespace RawDesk
             var menu=shell.correctionMenu;
             Require(menu!=null && menu.IsOpen && menu.PlacementTarget==card && (string)menu.Tag==target.Name,
                 "Missing menu or wrong target on "+target.Name);
-            var commands=deleteOnly?new[]{"DeletePhoto"}:new[]{"CopyAdjustments","PasteAdjustments"};
+            var commands=deleteOnly?new[]{"CopyFiles","PasteFiles","DeletePhoto"}:
+                new[]{"CopyFiles","PasteFiles","CopyAdjustments","PasteAdjustments"};
             Require(menu.Items.Cast<MenuItem>().Select(item=>item.Name).SequenceEqual(commands),
                 "Unexpected commands on "+target.Name);
             Require(menu.Style==shell.Win.FindResource("adjustmentsMenu") &&
@@ -124,6 +125,62 @@ namespace RawDesk
                 return image!=null && image.PixelWidth==width && image.PixelHeight==height &&
                     group.All(f=>f.Small!=null && f.Small.PixelWidth==width && f.Small.PixelHeight==height);
             },"Pasted crop missing in viewer or filmstrip");
+        }
+
+        static void PerspectivePaste(Shell shell,Frame source,Frame target)
+        {
+            var original=new Crop { Left=.125,Top=.25,Width=.5,Height=.5,Turns=1,FlipY=true,Angle=3,Aspect="" };
+            CropStore.Save(target.FilePath,original);
+            var guides=new Perspective { Mode=PerspectiveMode.Guided, Vertical=22,Horizontal=-7,Rotate=1.5,
+                Lines=new[]{new GuideLine(.125,.25,.25,.75,true)} };
+            CropStore.Save(source.FilePath,new Crop { Perspective=guides });
+            Run(shell,RightClick(shell,source),"CopyAdjustments");
+            var combined=new Crop { Left=.25,Top=.125,Width=.5,Height=.5,Turns=2,FlipX=true,FlipY=true,Aspect="",
+                Perspective=new Perspective { Mode=PerspectiveMode.Full,A=.125,Projection=15 } };
+            CropStore.Save(source.FilePath,combined); // Must not change the copied snapshot.
+            Run(shell,RightClick(shell,target),"PasteAdjustments",dialog=>
+            {
+                var perspective=Find<CheckBox>(dialog,"PastePerspective");
+                Require(!Find<CheckBox>(dialog,"PasteCorrection").IsEnabled && !Find<CheckBox>(dialog,"PasteCrop").IsEnabled &&
+                    perspective.IsEnabled && perspective.IsChecked==true,"Perspective-only source offered other settings");
+                Toggle(perspective);
+                Require(!Find<Button>(dialog,"PasteApply").IsEnabled,"Empty perspective paste enabled");
+                Toggle(perspective);
+            });
+            CheckCrop(shell,32,48);
+            var result=CropStore.Read(target.FilePath);
+            Require(result.Turns==1 && result.FlipY && !result.FlipX && result.Angle==3 && result.Left==.125 &&
+                result.Top==.25 && result.Aspect=="" && result.Perspective.Lines.SequenceEqual(guides.Lines) &&
+                result.Perspective.Vertical==22,"Perspective-only paste changed framing or displayed axes");
+
+            Run(shell,RightClick(shell,source),"CopyAdjustments");
+            Run(shell,RightClick(shell,target),"PasteAdjustments",dialog=>
+            {
+                Require(Find<CheckBox>(dialog,"PasteCrop").IsChecked==true &&
+                    Find<CheckBox>(dialog,"PastePerspective").IsChecked==true,"Lost independent paste choices");
+                Toggle(Find<CheckBox>(dialog,"PastePerspective"));
+            });
+            CheckCrop(shell,48,32);
+            result=CropStore.Read(target.FilePath);
+            var p=result.Perspective;
+            // From one turn + flip Y to two turns + both flips, (x,y) becomes (1-y,1-x).
+            Require(result.Turns==2 && result.FlipX && result.FlipY && result.Top==.125 && result.Angle==0 &&
+                p.Mode==PerspectiveMode.Guided && p.Lines.Single().Equals(new GuideLine(.75,.875,.25,.75,false)) &&
+                p.Horizontal==-22 && p.Vertical==7 && p.Rotate==-1.5,"Crop-only paste lost or misplaced destination guides");
+
+            CropStore.Save(target.FilePath,new Crop());
+            Run(shell,RightClick(shell,target),"PasteAdjustments",dialog=>
+            {
+                var perspective=Find<CheckBox>(dialog,"PastePerspective");
+                Require(perspective.IsChecked==false && Find<CheckBox>(dialog,"PasteCrop").IsChecked==true,
+                    "Crop and perspective checkboxes linked");
+                Toggle(perspective);
+            });
+            result=CropStore.Read(target.FilePath);
+            Require(result.Turns==2 && result.FlipX && result.FlipY && result.Width==.5 && result.Left==.25 &&
+                result.Perspective.Mode==PerspectiveMode.Full && result.Perspective.A==.125 &&
+                result.Perspective.Projection==15 && result.Perspective.Lines.Length==0 &&
+                (Store.LoadWorkspace().PasteSelection & PasteFields.Perspective)!=0,"Combined paste or saved choice lost");
         }
 
         internal static void Check()
@@ -284,12 +341,15 @@ namespace RawDesk
                 Run(shell,RightClick(shell,active),"PasteAdjustments",dialog=>
                 {
                     Require(!Find<CheckBox>(dialog,"PasteCorrection").IsEnabled &&
+                        !Find<CheckBox>(dialog,"PastePerspective").IsEnabled &&
                         Find<CheckBox>(dialog,"PasteCrop").IsChecked==true,"Crop-only source unavailable");
                 });
                 CheckCrop(shell,64,96);
                 Require(CropStore.Read(active.FilePath).Turns==1 && Store.Encode(edits.Read(active))==before,
                     "Crop-only paste lost the snapshot or changed corrections");
-                Console.WriteLine("Correction menu OK: selection, presets, partial paste, crops, cancel and restart.");
+                PerspectivePaste(shell,files["G.RAF"],active);
+                Require(Store.Encode(edits.Read(active))==before,"Perspective paste changed corrections");
+                Console.WriteLine("Correction menu OK: selection, presets, partial paste, crop, perspective, cancel and restart.");
             }
             finally
             {

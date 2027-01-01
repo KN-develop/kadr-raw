@@ -24,6 +24,61 @@ namespace RawDesk
             Reject(()=>CropStore.Save(raw,new Crop()),"overwriting "+reason);
             Require(original.SequenceEqual(File.ReadAllBytes(path)),"damaged "+reason);
         }
+
+        static void PerspectiveRoundTrip(string raw,string path)
+        {
+            // An unchanged transform can still have a setting worth keeping.
+            var crop=new Crop();
+            crop.Perspective.Constrain=false;
+            CropStore.Save(raw,crop);
+            var read=CropStore.Read(raw);
+            Require(read.Perspective.IsIdentity && !read.Perspective.Constrain &&
+                read.Perspective.Lines.Length==0,"perspective-only settings not restored");
+
+            crop.Width=.75; crop.Left=.125; crop.Aspect="3:2"; crop.Angle=3;
+            var p=crop.Perspective;
+            p.Mode=PerspectiveMode.Guided;
+            p.A=1.0/7; p.B=-.19; p.P=1.0/17; p.Q=-.017;
+            p.Vertical=20; p.Horizontal=-9; p.Rotate=2.75; p.Aspect=-13; p.Scale=126;
+            p.OffsetX=-6; p.OffsetY=8; p.Projection=31;
+            p.Lines=new[] {
+                new GuideLine(.25,0,.125,1,true), new GuideLine(0,.375,1,.5,false),
+                new GuideLine(2.0/3,.875,.7,.125,true), new GuideLine(1,.75,0,.875,false)
+            };
+            CropStore.Save(raw,crop);
+            string valid=File.ReadAllText(path);
+            read=CropStore.Read(raw);
+            var q=read.Perspective;
+            Require(valid.Contains("kadr:Version=\"2\"") && read.Width==crop.Width && read.Left==crop.Left &&
+                read.Aspect==crop.Aspect && read.Angle==crop.Angle && q.Mode==p.Mode &&
+                q.A==p.A && q.B==p.B && q.P==p.P && q.Q==p.Q && q.Vertical==p.Vertical &&
+                q.Horizontal==p.Horizontal && q.Rotate==p.Rotate && q.Aspect==p.Aspect && q.Scale==p.Scale &&
+                q.OffsetX==p.OffsetX && q.OffsetY==p.OffsetY && q.Projection==p.Projection &&
+                q.Constrain==p.Constrain && q.Lines.SequenceEqual(p.Lines),"v2 crop, fitted map and ordered guides");
+
+            foreach(var bad in new[] {
+                new Perspective { P=double.NaN }, new Perspective { Rotate=11 },
+                new Perspective { Lines=new[]{new GuideLine(0,.1,1,.1,true)} }
+            }) Reject(()=>CropStore.Save(raw,new Crop { Perspective=bad }),"invalid perspective");
+            Require(File.ReadAllText(path)==valid,"invalid perspective changed a valid file");
+            foreach(var bad in new[] {
+                valid.Replace("kadr:Version=\"2\"","kadr:Version=\"1\""),
+                valid.Replace("kadr:Version=\"2\"","kadr:Version=\"3\""),
+                valid.Replace("Guided","Unknown"),valid.Replace("Guided","5"),
+                valid.Replace("kadr:Rotate=\"2.75\"","kadr:Rotate=\"NaN\""),
+                valid.Replace("kadr:Scale=","kadr:FutureScale="),
+                valid.Replace("kadr:X1=\"0.25\"","kadr:X1=\"1.25\""),
+                valid.Replace("kadr:X2=","kadr:Unknown=\"0\" kadr:X2="),
+                valid.Replace("</rdf:Seq>","<kadr:Extra/></rdf:Seq>")
+            })
+            {
+                Require(bad!=valid,"fixture did not modify the perspective");
+                File.WriteAllText(path,bad);
+                Protected(raw,"unrecognized or invalid perspective");
+            }
+            File.WriteAllText(path,valid);
+        }
+
         static void Run(string root)
         {
             string raw=Path.Combine(root,"снимок №1.RAF"),path=CropStore.PathFor(raw);
@@ -34,11 +89,14 @@ namespace RawDesk
                 path==CropStore.PathFor(raw.ToUpperInvariant()) && CropStore.Read(raw).IsEmpty,"portable crop path");
             CropStore.Save(raw,new Crop());
             Require(!File.Exists(path),"reset created a file");
+            PerspectiveRoundTrip(raw,path);
 
             var crop=new Crop { Left=.125,Top=.2,Width=.625,Height=.8,Angle=-45,Turns=3,
                 FlipX=true,FlipY=true,Aspect="3:2 & «свой»" };
             CropStore.Save(raw,crop);
             var read=CropStore.Read(raw);
+            Require(File.ReadAllText(path).Contains("kadr:Version=\"1\"") && read.Perspective.IsDefault,
+                "ordinary crop did not revert to v1");
             Require(read.Left==crop.Left && read.Top==crop.Top && read.Width==crop.Width &&
                 read.Height==crop.Height && read.Angle==-45 && read.Turns==3 &&
                 read.FlipX && read.FlipY && read.Aspect==crop.Aspect,"round trip");

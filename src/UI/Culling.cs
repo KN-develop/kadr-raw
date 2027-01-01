@@ -43,6 +43,15 @@ namespace RawDesk
                 wait.TextWrapping=TextWrapping.Wrap;
                 panel.Children.Add(wait);
             }
+            var checkOptions=new bool?[] { null,true,false };
+            var checkRaf=Combo();
+            checkRaf.Name="CheckRafOnOpen";
+            checkRaf.Items.Add(L.T("Спрашивать"));
+            checkRaf.Items.Add(L.T("Проверять"));
+            checkRaf.Items.Add(L.T("Не проверять"));
+            checkRaf.SelectedIndex=Array.IndexOf(checkOptions,State.CheckRafOnOpen);
+            var checkRow=Field(L.T("Проверка RAF при открытии папки"),checkRaf,232);
+            checkRow.Margin=new Thickness(0,14,0,0); panel.Children.Add(checkRow);
             panel.Children.Add(SeparatorLine());
             panel.Children.Add(Text(L.T("Удаление фотографий"),17));
             var confirm=new CheckBox { Name="ConfirmDeletion", Content=L.T("Подтверждать удаление фотографий"),
@@ -83,9 +92,12 @@ namespace RawDesk
             buttons.Children.Add(save); panel.Children.Add(buttons);
             if(dialog.ShowDialog()!=true) return;
             string next=language.SelectedIndex==1?"en":"ru";
+            bool? checkOnOpen=checkOptions[checkRaf.SelectedIndex];
             int gbLimit=sizes[limit.SelectedIndex];
             bool limitChanged=State.ProofCacheGB!=gbLimit;
-            if(!limitChanged && State.SkipDeleteConfirmation==(confirm.IsChecked!=true) && next==L.Language) return;
+            if(!limitChanged && State.CheckRafOnOpen==checkOnOpen &&
+                State.SkipDeleteConfirmation==(confirm.IsChecked!=true) && next==L.Language) return;
+            State.CheckRafOnOpen=checkOnOpen;
             State.SkipDeleteConfirmation=confirm.IsChecked!=true;
             State.Language=next;
             State.ProofCacheGB=gbLimit;
@@ -174,6 +186,8 @@ namespace RawDesk
 
         void RemoveCard(Frame file)
         {
+            rafScan.Forget(file);
+            if(file.IsRaf) rafCount--;
             // Removing through WPF's view updates the bound list and its recycled
             // containers in place. Rebuild pairing and select a neighbour only once.
             int position=visible.IndexOf(file);
@@ -330,6 +344,7 @@ namespace RawDesk
                 }
             }
             if(removed.Count>0) RemoveFromRoll(removed,selection.Length==0?-1:first,retain);
+            if(removed.Count>0) DisplayRafCheck();
             string message=L.F("Перемещено в корзину  ·  {0} из {1}",removed.Count,files.Length);
             if(localCount>0) message+="     «"+RollTrash+"»  ·  "+localCount;
             if(errors.Count>0)

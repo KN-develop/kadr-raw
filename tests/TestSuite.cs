@@ -184,6 +184,10 @@ namespace RawDesk
             }
             var app=new Application { ShutdownMode=ShutdownMode.OnExplicitShutdown };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(Dispatcher.CurrentDispatcher));
+            RafScanQueueTests.Run();
+            RafCheckTests.Run();
+            PhotoCopiesTests.Run();
+            ImageClipboardTests.Run();
             WindowLayoutTests.Run();
             LanguageTests.Run();
             UpdatePanelTests.Run();
@@ -317,6 +321,8 @@ namespace RawDesk
             StripHeightTests.Run();
             ThumbQueueTests.Run();
             CropWorkflowTests.Check();
+            GuideWorkflowTests.Run();
+            PerspectiveWorkflowTests.Run();
             app.Shutdown();
         }
         [STAThread]
@@ -333,11 +339,14 @@ namespace RawDesk
                 if(PreviewTests.Main()!=0 || ProfileTests.Main()!=0 || ModelTests.Main()!=0 ||
                     TransportTests.Main()!=0 || DevelopTests.Main()!=0) return 1;
             RawPreviewTests.Check();
+            RafIntegrityTests.Run();
             PairingTests.Run();
             LibraryTests.Check();
             LanguageCoverageTests.Check();
             WhiteBalanceTests.Check(); CameraBankTests.Check(); MatrixSyncTests.Check(); FujiMetadataTests.Check();
-            CropStoreTests.Check(); CropGeometryTests.Check(); CropRendererTests.Check(); Ui();return 0;
+            CropStoreTests.Check(); CropGeometryTests.Check(); CropRendererTests.Check();
+            UprightTests.Run(); PerspectiveRendererTests.Run();
+            Ui();return 0;
             }
             catch(Exception e) { Console.Error.WriteLine(e);return 1; }
         }

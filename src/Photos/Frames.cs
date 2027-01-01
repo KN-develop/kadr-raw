@@ -40,6 +40,49 @@ namespace RawDesk
         public bool IsCullOnly { get { return Array.IndexOf(OtherRawTypes,Kind)>=0; } }
         public bool IsRaw { get { return IsRaf || IsCullOnly; } }
         public string PreviewTitle { get { return IsRaw ? L.F("Превью {0}",Kind) : "JPEG"; } }
+        // A valid embedded preview can survive damage to the sensor data.
+        internal RafStatus Integrity { get; private set; }
+        internal void SetIntegrity(RafStatus status)
+        {
+            if(!IsRaf || status==Integrity) return;
+            Integrity=status;
+            Changed("IntegritySign"); Changed("IntegrityHint"); Changed("CardHint");
+        }
+        internal bool SuspectRaf
+        {
+            get
+            {
+                switch(Integrity)
+                {
+                    case RafStatus.InvalidHeader:
+                    case RafStatus.Truncated:
+                    case RafStatus.InvalidSamples:
+                    case RafStatus.RepeatedBlock:
+                    case RafStatus.ShiftedRows: return true;
+                    default: return false;
+                }
+            }
+        }
+        public string IntegritySign { get { return SuspectRaf?"!":Integrity==RafStatus.Unreadable?"?":null; } }
+        public string IntegrityHint
+        {
+            get
+            {
+                if(!IsRaf) return null;
+                switch(Integrity)
+                {
+                    case RafStatus.NoIssues: return L.T("Признаков повреждения RAF не обнаружено");
+                    case RafStatus.HeaderOnly: return L.T("Проверен только заголовок RAF");
+                    case RafStatus.InvalidHeader: return L.T("Возможно повреждение RAF · Неверный заголовок");
+                    case RafStatus.Truncated: return L.T("Возможно повреждение RAF · Файл неполный");
+                    case RafStatus.InvalidSamples: return L.T("Возможно повреждение RAF · Ошибка в данных матрицы");
+                    case RafStatus.RepeatedBlock: return L.T("Возможно повреждение RAF · Повтор блока данных матрицы");
+                    case RafStatus.ShiftedRows: return L.T("Возможно повреждение RAF · Сдвиг строк матрицы");
+                    case RafStatus.Unreadable: return L.T("Не удалось прочитать RAF для проверки");
+                    default: return L.T("Целостность RAF не проверена");
+                }
+            }
+        }
         public int Label;
         public bool IsCurrent { get; private set; }
         public void SetCurrent(bool value)
@@ -93,7 +136,12 @@ namespace RawDesk
         }
         public string CardHint
         {
-            get { return Name+(PairHint==null?"":"\n"+PairHint)+L.T("\nCtrl — отдельные кадры  ·  Shift — диапазон"); }
+            get
+            {
+                string pair=PairHint;
+                return Name+(IsRaf?"\n"+IntegrityHint:"")+(pair==null?"":"\n"+pair)+
+                    L.T("\nCtrl — отдельные кадры  ·  Shift — диапазон");
+            }
         }
         public bool LinkLeft { get; private set; }
         public bool LinkRight { get; private set; }
@@ -181,6 +229,7 @@ namespace RawDesk
         readonly Dispatcher ui;
         readonly FrameEdits edits;
         readonly ProofCache proofs;
+        readonly RafScanQueue scan;
         readonly LinkedList<Frame> pending = new LinkedList<Frame>();
         readonly LinkedList<Frame> cached = new LinkedList<Frame>();
         const int MaxPixels=16*1024*1024; // About 64 MiB at 32 bits per pixel.
@@ -188,13 +237,14 @@ namespace RawDesk
         bool running;
         public int Edge { get; set; }
         public bool FastProof { get; set; }
-        public ThumbQueue(Dispatcher dispatcher,FrameEdits edits=null,ProofCache proofs=null)
+        public ThumbQueue(Dispatcher dispatcher,FrameEdits edits=null,ProofCache proofs=null,RafScanQueue scan=null)
         {
-            ui=dispatcher; Edge=240; this.edits=edits; this.proofs=proofs;
+            ui=dispatcher; Edge=240; this.edits=edits; this.proofs=proofs; this.scan=scan;
         }
         bool NeedsImage(Frame frame) { return !frame.Error && frame.ThumbEdge<Edge; }
         public void Ask(Frame frame)
         {
+            if(scan!=null && frame.IsRaf) scan.Prioritize(frame);
             if (!NeedsImage(frame) || pending.Contains(frame)) return;
             pending.AddFirst(frame);
             if (pending.Count>96) pending.RemoveLast();

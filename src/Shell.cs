@@ -138,6 +138,8 @@ namespace RawDesk
             this.recycleFile=recycleFile??RecycleBin.Move;
             L.Use(state.Language);
             Win=L.LoadWindow();
+            rafScan=new RafScanQueue(Win.Dispatcher);
+            Win.Closed+=delegate { folderRequest++; rafScan.Stop(); };
             Dark(Win);
             if(openCamera==null)
                 Win.SourceInitialized+=delegate { trackingCamera=CameraNotifications.Listen(Win,CameraDeviceChanged); };
@@ -148,7 +150,7 @@ namespace RawDesk
             {
                 if(deleting) { e.Cancel=true; StopAfterFrame(); return; }
                 CancelQueuedProof();
-                if(busy) { stop=true; e.Cancel=true; Note(L.T("Дождитесь завершения текущей операции USB.")); return; }
+                if(busy) { stop=true; e.Cancel=true; Note(L.T("Дождитесь завершения текущей операции.")); return; }
                 RememberWindowLayout();
                 if (!Flush() && (pendingUpdate!=null || !Confirm(L.T("Закрыть без сохранения последних изменений?")))) e.Cancel=true;
             };
@@ -184,11 +186,15 @@ namespace RawDesk
             Click("Help",Help);
             Click("Settings",ShowSettings);
             Click("Open",Choose);
+            Click("PasteImages",PasteImages);
             Click("Start",delegate { if(current==null && visible.Count>0) Select(0); else if(current==null && HasFilters) Filter(-1); else Choose(); });
             Click("Cull",delegate { Mode(false); }); Click("Convert",delegate { Mode(true); });
             Click("Prev",delegate { Move(-1); }); Click("Next",delegate { Move(1); });
             Click("Fit",delegate { Zoom(0); }); Click("Actual",delegate { Zoom(1); }); Click("Fullscreen",Fullscreen);
             Click("DeletePhoto",DeletePhoto);
+            Click("CheckIntegrity",StartRafCheck);
+            Click("EndRafCheck",CancelRafCheck);
+            DisplayRafCheck();
             SetProofControls();
             Click("Export",delegate { Export(false); });
             Click("Batch",delegate { Export(true); }); Click("Connect",Probe);
@@ -244,6 +250,7 @@ namespace RawDesk
         readonly List<Button> tags=new List<Button>();
         readonly List<TextBlock> metadata=new List<TextBlock>();
         ImageCache cache;
+        readonly RafScanQueue rafScan;
         ListBox strip;
         void OpenPath(string path)
         {
@@ -263,13 +270,16 @@ namespace RawDesk
             if(edit && target!=null && Frame.CullOnly(target)) Mode(false);
             treeRequest++;
             int request=++folderRequest;
+            CancelRafCheck();
             readingFolder=true;
+            B("CheckIntegrity").IsEnabled=false;
+            B("PasteImages").IsEnabled=false;
             B("DeletePhoto").IsEnabled=false;
             T("PathTitle").Text=L.T("Чтение папки…");
             try
             {
                 string dir=Path.GetFullPath(folder);
-                var thumbs=new ThumbQueue(Win.Dispatcher,frameEdits,proofCache) { Edge=thumbnailEdge };
+                var thumbs=new ThumbQueue(Win.Dispatcher,frameEdits,proofCache,rafScan) { Edge=thumbnailEdge };
                 var list=await Task.Run(()=>Frame.List(dir,thumbs));
                 if(request!=folderRequest) return;
                 thumbs.FastProof=State.FastProof;
@@ -280,6 +290,7 @@ namespace RawDesk
                 if (loaded.Values.Any(x=>x<0 || x>5)) throw new InvalidDataException(L.T("Файл меток повреждён."));
                 marks=loaded;
                 State.Folder=dir; frames=list; hiddenRaws=null; originByJpeg.Clear();
+                rafCount=frames.Count(f=>f.IsRaf);
                 foreach(var f in frames) marks.TryGetValue(f.Name,out f.Label);
                 if(edit) SwitchRollMode();
                 CountLabels();
@@ -297,11 +308,14 @@ namespace RawDesk
                 T("PathTitle").Text=State.Folder;
                 SyncFolderTree();
                 Error(L.T("Не удалось открыть папку.\n")+e.Message);
+                return;
             }
             finally
             {
-                if(request==folderRequest) { readingFolder=false; UpdateSelectionActions(); }
+                if(request==folderRequest) { readingFolder=false; UpdateSelectionActions(); DisplayRafCheck(); }
             }
+            if(rafCount>0 && Win.IsVisible && (State.CheckRafOnOpen ?? (started && AskRafCheck()))
+                && request==folderRequest) StartRafCheck();
         }
         // Keep the same frames, labels and undo history. Rebuild pairs only when
         // the set of possible RAW companions changes (e.g. A.NEF and A.RAF).
@@ -417,6 +431,7 @@ namespace RawDesk
         void Move(int d) { if(visible.Count!=0) Select(Math.Max(0,Math.Min(visible.Count-1,index+d))); }
         void UpdateBars()
         {
+            rafScan.Select(current);
             UpdateFilters();
             for(int i=0;i<6;i++)
             {

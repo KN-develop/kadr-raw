@@ -146,7 +146,8 @@ namespace RawDesk
             }
             else if(comparing && (proof!=null || pending)) source=L.T("Оригинал   ·   Превью RAF");
             else if(pending) source=L.F("{0}   ·   Обновление…",source);
-            if(local!=null && !local.Crop.IsEmpty) source=L.F("{0}   ·   Кадрировано",source);
+            if(local!=null && local.Crop.HasFraming) source=L.F("{0}   ·   Кадрировано",source);
+            if(local!=null && !local.Crop.Perspective.IsIdentity) source+="   ·   "+L.T("Перспектива");
             T("SourceText").Text=source+(fullscreen?"    /    "+current.Name:"");
         }
         void CancelProofRead()

@@ -24,20 +24,32 @@ namespace RawDesk
             if(e.ChangedButton!=MouseButton.Right) return;
             var hit=e.OriginalSource as DependencyObject;
             var card=hit==null?null:ItemsControl.ContainerFromElement(strip,hit) as ListBoxItem;
-            if(card==null) return;
+            if(card==null && strip.HasItems) return;
             e.Handled=true;
+            if(card==null) ShowPhotoMenu(strip,null,false);
+            else ShowPhotoMenu(card,strip.ItemContainerGenerator.ItemFromContainer(card) as Frame,card.IsSelected);
+        }
+
+        void ViewerMenu(object sender,MouseButtonEventArgs e)
+        {
+            if(e.ChangedButton!=MouseButton.Right || Cropping) return;
+            e.Handled=true;
+            ShowPhotoMenu(stage,current,true);
+        }
+
+        void ShowPhotoMenu(UIElement host,Frame frame,bool selected)
+        {
+            if(deleting || Cropping || (frame==null && string.IsNullOrEmpty(State.Folder))) return;
             if(correctionMenu!=null) correctionMenu.IsOpen=false;
-            var frame=strip.ItemContainerGenerator.ItemFromContainer(card) as Frame;
-            if(frame==null || deleting) return;
-            var menu=new ContextMenu { Style=(Style)Win.FindResource("adjustmentsMenu"),Tag=frame.Name,
-                PlacementTarget=card,Placement=PlacementMode.MousePoint };
+            var menu=new ContextMenu { Style=(Style)Win.FindResource("adjustmentsMenu"),Tag=frame==null?State.Folder:frame.Name,
+                PlacementTarget=host,Placement=PlacementMode.MousePoint };
             var itemStyle=(Style)Win.FindResource("adjustmentsAction");
-            var selection=card.IsSelected?SelectedFrames():new[]{frame};
-            if(!edit || frame.IsJpeg)
+            var selection=frame==null?new Frame[0]:selected?SelectedFrames():new[]{frame};
+            AddFileActions(menu,itemStyle,selection);
+            if(frame!=null && (!edit || frame.IsJpeg))
             {
                 var files=DeleteTargets(selection);
                 bool develop=edit;
-                bool selected=card.IsSelected;
                 if(files.Length>1) menu.Tag=edit?L.F("Выбрано JPEG  ·  {0}",files.Length):L.F("Выбрано {0}",files.Length);
                 var remove=new MenuItem { Name="DeletePhoto",Header=L.T("Удалить"),Icon="\uE74D",
                     Style=itemStyle,Foreground=Ink("#F6BCB8"),IsEnabled=CanDeletePhotos };
@@ -50,8 +62,7 @@ namespace RawDesk
                 };
                 menu.Items.Add(remove);
             }
-            else if(frame.IsRaf) AddCorrectionActions(menu,itemStyle,frame,selection);
-            if(menu.Items.Count==0) return;
+            else if(frame!=null && frame.IsRaf) AddCorrectionActions(menu,itemStyle,frame,selection);
             menu.Closed+=delegate { if(correctionMenu==menu) correctionMenu=null; };
             correctionMenu=menu;
             menu.IsOpen=true;
@@ -71,7 +82,7 @@ namespace RawDesk
                 .Where(f=>f.IsRaf && !string.Equals(f.FilePath,copiedFrom,StringComparison.OrdinalIgnoreCase)).ToArray();
             var copy=new MenuItem {Name="CopyAdjustments",Header=L.T("Копировать настройки"),
                 Icon="\uE8C8",Style=itemStyle,IsEnabled=saved!=null || crop!=null};
-            if(!copy.IsEnabled) copy.ToolTip=L.T("У этого RAF нет коррекции или кадрирования");
+            if(!copy.IsEnabled) copy.ToolTip=L.T("У этого RAF нет коррекции, кадрирования или перспективы");
             ToolTipService.SetShowOnDisabled(copy,true);
             copy.Click+=delegate
             {
@@ -123,6 +134,24 @@ namespace RawDesk
             return crop;
         }
 
+        // A crop changes the axes under the target's own guides. A quarter turn
+        // swaps its screen flips, while a half turn is equivalent to both flips.
+        internal static Perspective RetainedPerspective(Crop target,Crop next)
+        {
+            var p=target.Perspective.Copy();
+            int turns=(next.Turns-target.Turns+4)%4;
+            bool x=target.FlipX,y=target.FlipY;
+            if(turns==1 || turns==3)
+            {
+                p.Turn(turns==1);
+                x=target.FlipY; y=target.FlipX;
+            }
+            else if(turns==2) { x=!x; y=!y; }
+            if(x!=next.FlipX) p.Mirror(true);
+            if(y!=next.FlipY) p.Mirror(false);
+            return p;
+        }
+
         static PasteTarget PreparePaste(Frame frame,FrameEdits.Snapshot source,Crop crop,PasteFields fields)
         {
             var file=new FileInfo(frame.FilePath);
@@ -130,11 +159,22 @@ namespace RawDesk
                 throw new IOException(L.F("Файл изменился или недоступен. Откройте папку заново.   ·   {0}",frame.Name));
             var item=new PasteTarget { Frame=frame };
             PhotoInfo info=null;
-            if((fields & PasteFields.Crop)!=0)
+            if((fields & (PasteFields.Crop | PasteFields.Perspective))!=0)
             {
-                CropStore.Read(frame.FilePath); // Refuse to overwrite a damaged or mismatched XMP.
-                info=Preview.Metadata(frame.FilePath);
-                item.Crop=CropForTarget(crop,info);
+                var target=CropStore.Read(frame.FilePath); // Also rejects a damaged or mismatched XMP.
+                if((fields & PasteFields.Crop)!=0)
+                {
+                    info=Preview.Metadata(frame.FilePath);
+                    item.Crop=CropForTarget(crop,info);
+                    if((fields & PasteFields.Perspective)==0)
+                        item.Crop.Perspective=RetainedPerspective(target,item.Crop);
+                }
+                else
+                {
+                    // A standalone correction uses the displayed axes of each destination.
+                    item.Crop=target;
+                    item.Crop.Perspective=crop.Perspective.Copy();
+                }
             }
             if((fields & PasteFields.Correction)!=0)
             {
@@ -159,7 +199,7 @@ namespace RawDesk
                 Note(L.T("Завершите текущую операцию и повторите вставку."));
                 return false;
             }
-            if((fields & PasteFields.Crop)!=0)
+            if((fields & (PasteFields.Crop | PasteFields.Perspective))!=0)
             {
                 int saved=0;
                 try
