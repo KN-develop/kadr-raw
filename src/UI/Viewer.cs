@@ -80,7 +80,7 @@ namespace RawDesk
             stage.MouseLeftButtonUp+=delegate { stage.ReleaseMouseCapture(); };
             Q<Canvas>("Histogram").SizeChanged+=delegate { DrawHistogram(); };
         }
-        void DisplaySelection(int pos,bool scroll=true)
+        void DisplaySelection(int pos,bool scroll=true,bool refresh=false)
         {
             // Never apply a held Delete to a different photo or group.
             deleteOnRelease=false;
@@ -88,7 +88,7 @@ namespace RawDesk
             index=pos;
             var target=pos<0?null:visible[pos];
             if(scroll && target!=null) strip.ScrollIntoView(target);
-            bool changed=target!=current;
+            bool changed=target!=current || refresh;
             if(changed || target==null)
             {
                 CloseCrop();
@@ -101,6 +101,7 @@ namespace RawDesk
                 DisplayInfo();
             }
             current=target;
+            if(changed && edit) ArrangeViewerBar();
             Q<Border>("RafWarning").DataContext=current;
             if(changed || target==null)
             {
@@ -124,11 +125,11 @@ namespace RawDesk
             if(fullscreen && Win.IsActive) Fullscreen();
             T("Invite").Text=HasFilters?L.T("Нет подходящих кадров"):string.IsNullOrEmpty(State.Folder)?L.T("Откройте съёмку"):L.T("В папке нет снимков");
             T("Hint").Text=HasFilters?L.T("Измените тип файла или выберите другие метки."):
-                edit?L.T("Перетащите папку или файлы RAF и JPEG в это окно"):L.F("Перетащите сюда папку или снимки ({0}, JPEG)",Frame.RawFormats);
+                edit?L.T("Перетащите сюда папку или файлы RAF, JPEG, PNG, BMP, TIFF"):L.F("Перетащите сюда папку или снимки ({0}, JPEG, PNG, BMP, TIFF)",Frame.RawFormats);
             B("Start").Content=HasFilters?L.T("Сбросить фильтры"):L.T("Выбрать папку");
             if(edit && frames.Count==0 && hiddenRaws!=null && hiddenRaws.Length>0)
             {
-                T("Invite").Text=L.T("В папке нет RAF и JPEG");
+                T("Invite").Text=L.T("В папке нет снимков для конвертации");
                 T("Hint").Text=L.F("Для просмотра файлов {0} перейдите в «Отбор» (F2).",Frame.CullFormats);
             }
             if(visible.Count>0)
@@ -143,6 +144,7 @@ namespace RawDesk
             if(f!=current) return;
             bool fresh=local!=data;
             local=data;
+            f.ShowDraft(data.Crop.ChangesPixels);
             if(readingSettings) { ReadFileSettings(); if(edit) Sync(); }
             if(fresh && data.CropError!=null) Note(L.T("Кадрирование недоступно. ")+data.CropError);
             UpdateCropButton();
@@ -342,6 +344,7 @@ namespace RawDesk
                 else if(e.Key==Key.D && !e.IsRepeat) Select(-1);
                 else if(e.Key==Key.Z) Undo();
                 else if(e.Key==Key.E && edit && B("Export").IsEnabled && !e.IsRepeat) Export(false);
+                else if(e.Key==Key.S && CanSaveImage && !e.IsRepeat) SaveImage();
                 else if(e.Key==Key.S && edit && editor.IsEnabled && !busy && !e.IsRepeat) SaveNamed();
                 else return;
             }
@@ -356,8 +359,8 @@ namespace RawDesk
                 case Key.F3: Mode(true); break;
                 case Key.F11: Fullscreen(); break;
                 case Key.Z: Zoom(zoom==0?1:0); break;
-                case Key.C: if(edit && !e.IsRepeat && B("CropButton").IsEnabled) OpenCrop(); break;
-                case Key.P: if(edit && !e.IsRepeat && B("PerspectiveButton").IsEnabled) OpenPerspective(); break;
+                case Key.C: if(!e.IsRepeat && B("CropButton").IsEnabled) OpenCrop(); break;
+                case Key.P: if(!e.IsRepeat && B("PerspectiveButton").IsEnabled) OpenPerspective(); break;
                 case Key.NumPad0: Zoom(0); break;
                 case Key.Space: Compare(true); break;
                 // Confirmation or the shell's Recycle Bin can consume the key-up

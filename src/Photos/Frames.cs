@@ -14,6 +14,7 @@ namespace RawDesk
     internal sealed class Frame : INotifyPropertyChanged
     {
         static readonly string[] OtherRawTypes = { "NEF", "CR2", "CR3", "ARW", "SR2", "SRF", "DNG", "RAW" };
+        static readonly string[] OtherRasterTypes = { "PNG", "BMP", "TIF", "TIFF" };
         public static readonly string CullFormats = string.Join(", ",OtherRawTypes);
         public static readonly string RawFormats = "RAF, " + CullFormats;
         string filePath;
@@ -39,7 +40,15 @@ namespace RawDesk
         public bool IsJpeg { get { return Kind=="JPG" || Kind=="JPEG"; } }
         public bool IsCullOnly { get { return Array.IndexOf(OtherRawTypes,Kind)>=0; } }
         public bool IsRaw { get { return IsRaf || IsCullOnly; } }
-        public string PreviewTitle { get { return IsRaw ? L.F("Превью {0}",Kind) : "JPEG"; } }
+        public bool IsRaster { get { return !IsRaw; } }
+        public bool HasImageDraft { get; private set; }
+        internal void ShowDraft(bool active)
+        {
+            if(IsRaf || HasImageDraft==active) return;
+            HasImageDraft=active;
+            Changed("HasImageDraft");
+        }
+        public string PreviewTitle { get { return IsRaw ? L.F("Превью {0}",Kind) : IsJpeg?"JPEG":Kind=="TIF"?"TIFF":Kind; } }
         // A valid embedded preview can survive damage to the sensor data.
         internal RafStatus Integrity { get; private set; }
         internal void SetIntegrity(RafStatus status)
@@ -118,10 +127,16 @@ namespace RawDesk
             return ext.Length==0?"":ext.Substring(1).ToUpperInvariant();
         }
         public static bool CullOnly(string path) { return Array.IndexOf(OtherRawTypes,FileKind(path))>=0; }
+        internal static string OtherRaster(string path)
+        {
+            string kind=FileKind(path);
+            return Array.IndexOf(OtherRasterTypes,kind)>=0?kind:null;
+        }
         public static bool Supports(string path)
         {
             string kind=FileKind(path);
-            return kind=="RAF" || kind=="JPG" || kind=="JPEG" || Array.IndexOf(OtherRawTypes,kind)>=0;
+            return kind=="RAF" || kind=="JPG" || kind=="JPEG" || Array.IndexOf(OtherRawTypes,kind)>=0 ||
+                Array.IndexOf(OtherRasterTypes,kind)>=0;
         }
         public Frame PairRaw { get; private set; }
         internal Frame[] LinkedJpegs { get; private set; }
@@ -183,7 +198,7 @@ namespace RawDesk
                 if(stem!=key) IndexRaw(numbered,stem,file);
             }
             var sources=origins!=null && origins.Count>0 ? new HashSet<Frame>(sorted.Where(f=>f.IsRaw)) : null;
-            foreach(var jpeg in sorted.Where(f=>!f.IsRaw))
+            foreach(var jpeg in sorted.Where(f=>f.IsJpeg))
             {
                 Frame raw,source;
                 string key=Path.ChangeExtension(jpeg.FilePath,null);
@@ -307,6 +322,7 @@ namespace RawDesk
             ThreadPool.QueueUserWorkItem(delegate
             {
                 BitmapSource small=null;
+                bool draft=false;
                 if(frame.IsRaf && proofs!=null)
                 {
                     try
@@ -316,12 +332,13 @@ namespace RawDesk
                     }
                     catch { } // A stale edit or damaged cached JPEG still has an embedded preview.
                 }
-                try { if(small==null) small=Preview.Thumbnail(frame,edge); }
+                try { if(small==null) small=Preview.Thumbnail(frame,edge,onCrop:c=>draft=c.ChangesPixels); }
                 catch { } // An unreadable thumbnail must not hide an otherwise selectable file.
                 ui.BeginInvoke(DispatcherPriority.Background,new Action(delegate
                 {
                     // A change can invalidate this decode before the next request starts.
                     if (frame.ThumbEdge==0) { Pump(); return; }
+                    frame.ShowDraft(draft);
                     frame.Error=small==null;
                     if (small!=null) Keep(frame,small);
                     frame.Notify();
@@ -356,11 +373,8 @@ namespace RawDesk
             var content=new DisplayFrame();
             try { content.Image=Preview.Decode(f.FilePath,2560,content.Info); }
             catch(Exception e) { content.Error=e.Message; }
-            if(f.IsRaf)
-            {
-                try { content.Crop=CropStore.Read(f.FilePath); }
-                catch(Exception e) { content.CropError=e.Message; }
-            }
+            try { content.Crop=CropStore.Read(f); }
+            catch(Exception e) { content.CropError=e.Message; }
             if (content.Image!=null) try { content.Hist=Histogram(content.Image); } catch { }
             return content;
         }
@@ -377,6 +391,7 @@ namespace RawDesk
         Crop loadingCrop;
         public Action<Frame,DisplayFrame> Ready;
         public ImageCache(Dispatcher dispatcher) { ui=dispatcher; }
+        public void Invalidate(Frame frame) { cache.Remove(frame); }
         public void SetCrop(Frame frame,Crop crop)
         {
             // A paste may also hit a prefetched neighbour or a decode still in flight.

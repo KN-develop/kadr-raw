@@ -51,10 +51,12 @@ namespace RawDesk
             if(readingFolder || deleting || checkingRafs || rafCount==0) return;
             checkingRafs=true;
             showRafResults=false;
-            rafScan.Start(frames,current,frame=>DisplayRafCheck(),delegate
+            UpdateFilters();
+            rafScan.Start(frames,current,IntegrityChecked,delegate
             {
                 checkingRafs=false;
                 showRafResults=true;
+                UpdateFilters();
                 DisplayRafCheck();
             });
             // Bound cards with cached thumbnails may not ask the queue again.
@@ -72,6 +74,7 @@ namespace RawDesk
         {
             rafScan.Stop();
             checkingRafs=showRafResults=false;
+            UpdateFilters();
             DisplayRafCheck();
         }
 

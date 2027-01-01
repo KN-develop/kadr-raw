@@ -256,7 +256,7 @@ namespace RawDesk
         {
             if(Directory.Exists(path)) OpenFolder(path,null);
             else if(File.Exists(path) && Frame.Supports(path)) OpenFolder(Path.GetDirectoryName(Path.GetFullPath(path)),Path.GetFileName(path));
-            else Note(L.F("Откройте папку или файл {0} или JPEG.",Frame.RawFormats));
+            else Note(L.F("Откройте папку или снимок ({0}, JPEG, PNG, BMP, TIFF).",Frame.RawFormats));
         }
         void Choose()
         {
@@ -384,6 +384,7 @@ namespace RawDesk
             {
                 var totals=Totals(frame);
                 totals[frame.Label]--; totals[label]++;
+                if(damagedFiles.Contains(frame)) { damagedTotals[frame.Label]--; damagedTotals[label]++; }
             }
             frame.Mark(label);
             if(label==0) marks.Remove(frame.Name); else marks[frame.Name]=label;
@@ -450,12 +451,14 @@ namespace RawDesk
             UpdateFrameWrite();
             writePreset.IsEnabled=selectedPreset!=null && !busy;
             B("Connect").IsEnabled=!busy;
-            if(!busy) T("Status").Text=edit?"JPEG Fine   ·   L 3:2   ·   sRGB     /     "+(current!=null && !current.IsRaf?L.T("Для проявки выберите RAF"):L.T("Камера FUJIFILM по USB")):
+            if(!busy) T("Status").Text=edit?(current!=null && current.IsRaster?
+                current.PreviewTitle+"   ·   "+current.Name:"JPEG Fine   ·   L 3:2   ·   sRGB     /     "+L.T("Камера FUJIFILM по USB")):
                 L.T("Отбор без камеры")+(frames.Count>0?"    ·    "+L.F("С меткой  {0} из {1}",frames.Count-rawTotals[0]-jpegTotals[0],frames.Count):"");
-            if(!busy && strip.SelectedItems.Count>1)
+            if(!busy && strip.SelectedItems.Count>1 && (!edit || (current!=null && current.IsRaf)))
                 T("Status").Text=edit?L.T("Коррекция применяется только к выделенным RAF"):L.T("Метки и удаление применяются ко всем выделенным файлам");
         }
         static string EditorKeys { get { return L.T("Enter  Проявить      Shift+Enter  Предпросмотр      Пробел  Сравнить      C  Кадрировать"); } }
+        static string CullKeys { get { return L.T("← →  Кадры      6–9, 5  Метки      0  Снять      Del  В корзину      F1  Справка"); } }
         void Mode(bool convert,bool restoring=false)
         {
             deleteOnRelease=false;
@@ -465,12 +468,14 @@ namespace RawDesk
             edit=convert;
             SetRawFilterTitle();
             bool emptyRoll=frames.Count==0;
-            if(changed && SwitchRollMode())
+            bool clearDamage=edit && fileFilter==FileFilter.Damaged;
+            if(clearDamage) fileFilter=FileFilter.All;
+            if(changed && (SwitchRollMode() || clearDamage))
             {
                 CountLabels();
                 var keep=SelectedFrames();
                 if(!edit && keep.Length==0) keep=frames.Where(f=>f.IsCullOnly && f.Name==State.LastFile).ToArray();
-                Rebind(emptyRoll?0:-1,keep);
+                Rebind(emptyRoll || clearDamage?0:-1,keep);
             }
             else if(current==null) ShowEmptyViewer();
             if(edit && changed)
@@ -485,10 +490,10 @@ namespace RawDesk
             B("Convert").Background=!edit?Brushes.Transparent:Ink("#3C3E44");
             B("Cull").Foreground=edit?Muted:Gold;
             B("Convert").Foreground=!edit?Muted:Gold;
-            if(!edit) T("Keys").Text=L.T("← →  Кадры      6–9, 5  Метки      0  Снять      Del  В корзину      F1  Справка");
+            if(!edit) T("Keys").Text=CullKeys;
             if(!edit) CancelQueuedProof();
             UpdateBars();
-            if(!restoring && edit && started && !cameraChecked && !busy) LoadCamera(true);
+            if(!restoring && edit && started && !cameraChecked && !busy && (current==null || current.IsRaf)) LoadCamera(true);
         }
     }
 }

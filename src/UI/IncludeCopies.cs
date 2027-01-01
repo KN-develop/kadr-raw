@@ -53,7 +53,7 @@ namespace RawDesk
             }
             CountLabels();
             if(!MatchesLabel(0)) labelFilter.Clear();
-            if(copies.Any(f=>!MatchesType(f))) rawFilter=null;
+            if(copies.Any(f=>!MatchesType(f))) fileFilter=FileFilter.All;
             Rebind(0,copies.ToArray());
         }
     }

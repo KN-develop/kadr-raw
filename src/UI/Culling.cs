@@ -119,7 +119,9 @@ namespace RawDesk
             if(!one)
             {
                 int raw=files.Count(f=>f.IsRaw);
-                var count=Text(L.F("Выбрано файлов  ·  {0}      RAW  ·  {1}      JPEG  ·  {2}",files.Length,raw,files.Length-raw),14,Gold);
+                var count=Text(files.Any(f=>f.IsRaster && !f.IsJpeg)?
+                    L.F("Выбрано файлов  ·  {0}      RAW  ·  {1}      JPG+  ·  {2}",files.Length,raw,files.Length-raw):
+                    L.F("Выбрано файлов  ·  {0}      RAW  ·  {1}      JPEG  ·  {2}",files.Length,raw,files.Length-raw),14,Gold);
                 count.Margin=new Thickness(0,12,0,0); panel.Children.Add(count);
             }
             var names=Text(string.Join("\n",files.Select(f=>f.Name)),one?15:13,one?Gold:Light);
@@ -171,7 +173,7 @@ namespace RawDesk
             var source=edit && removed.Contains(current)?SourceFor(current):null;
             if(source!=null && frames.Contains(source))
             {
-                if(!MatchesType(source)) rawFilter=null;
+                if(!MatchesType(source)) fileFilter=FileFilter.All;
                 if(!MatchesLabel(source.Label)) labelFilter.Clear();
                 retain=new[]{source};
             }
@@ -195,7 +197,7 @@ namespace RawDesk
             try { ((IEditableCollectionView)strip.Items).RemoveAt(position); }
             finally { binding=false; }
             if(visible!=frames) frames.Remove(file);
-            Totals(file)[file.Label]--;
+            CountFrame(file,-1);
             marks.Remove(file.Name);
             if(position<index) index--;
             else if(position==index) index=-1;

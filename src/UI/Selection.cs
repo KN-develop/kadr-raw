@@ -203,8 +203,10 @@ namespace RawDesk
             Q<CheckBox>("FastProof").IsEnabled=canEdit && !Cropping;
             if(edit && !Cropping)
             {
-                string keys=current!=null && current.IsJpeg?L.T("← →  Кадры      Z  Масштаб"):EditorKeys;
-                T("Keys").Text=count>raws?keys+"      "+L.T("Del  Удалить JPEG"):keys;
+                string keys=current!=null && current.IsRaster?
+                    L.T("C  Кадрирование      P  Перспектива      Ctrl+S  Сохранить"):EditorKeys;
+                T("Keys").Text=count>raws && strip.SelectedItems.Cast<Frame>().Any(f=>f.IsJpeg)?
+                    keys+"      "+L.T("Del  Удалить JPEG"):keys;
             }
             Show("ReturnRaw",edit && !many && SourceFor(current)!=null);
             B("Proof").IsEnabled=!busy && current!=null && current.IsRaf;

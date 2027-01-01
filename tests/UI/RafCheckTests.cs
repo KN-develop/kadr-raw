@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace RawDesk
@@ -65,6 +66,90 @@ namespace RawDesk
             var text=shell.Q<TextBlock>("RafCheckText").Text;
             Check(text.Contains("Проверено RAF — 3") && text.Contains("повреждения — 1") &&
                 text.Contains("в ленте") && text.Contains("заголовок — 1"),"Incorrect report: "+text);
+        }
+
+        static string Count(Button filter)
+        {
+            return ((DockPanel)filter.Content).Children.OfType<TextBlock>().First().Text;
+        }
+
+        static void DamageFilter(string otherFolder)
+        {
+            string dir=Directory.CreateDirectory(Path.Combine(Store.Root,"filtered")).FullName;
+            var jpeg=PreviewTests.Jpeg(1);
+            File.WriteAllBytes(Path.Combine(dir,"A.RAF"),RafIntegrityTests.Sample(true));
+            File.WriteAllBytes(Path.Combine(dir,"A.JPG"),jpeg);
+            File.WriteAllBytes(Path.Combine(dir,"B.RAF"),new byte[16]);
+            File.WriteAllBytes(Path.Combine(dir,"C.RAF"),RafIntegrityTests.Sample(false));
+            File.WriteAllBytes(Path.Combine(dir,"D.NEF"),RawPreviewTests.Sample(".NEF"));
+            string png=Path.Combine(dir,"E.png");
+            var encoder=new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(Preview.Decode(Path.Combine(dir,"A.JPG"),96)));
+            using(var output=File.Create(png)) encoder.Save(output);
+            var shell=new Shell(new Workspace { CheckRafOnOpen=false,SkipDeleteConfirmation=true },
+                recycleFile:delegate(string path,IntPtr owner)
+                {
+                    if(!string.Equals(path,Path.Combine(dir,"B.RAF"),StringComparison.OrdinalIgnoreCase))
+                        throw new Exception("Unexpected deletion "+path);
+                    File.Move(path,Path.Combine(Store.Root,"moved.raf"));
+                    return true;
+                });
+            try
+            {
+                var win=shell.Win;
+                win.ShowInTaskbar=false; win.ShowActivated=false;
+                win.WindowStartupLocation=WindowStartupLocation.Manual; win.Left=-16000; win.Top=-16000;
+                win.WindowState=WindowState.Normal; win.Width=1080; win.Height=745;
+                win.Show();
+                Load(shell,dir,false,false);
+                var list=shell.Q<ListBox>("Strip");
+                var button=shell.Q<Button>("FilterDamaged");
+                var images=shell.Q<Button>("FilterJpeg");
+                var run=shell.Q<Button>("CheckIntegrity");
+                Check(!button.IsVisible && list.Items.Count==6,"Damage filter shown before checking");
+                Click(images);
+                Check(list.Items.Count==2 && images.ToolTip.ToString().Contains("PNG") &&
+                    ((DockPanel)images.Content).Children.OfType<TextBlock>().Last().Text=="JPG+","Raster type filter");
+                Click(run);
+                TestSuite.Wait(()=>run.IsEnabled && button.IsVisible,"No damage filter after check");
+                Click(shell.Q<Button>("EndRafCheck"));
+                Check(button.IsVisible && button.IsEnabled && Count(button)=="2","Closing report lost filter");
+                Click(button);
+                Check(list.Items.Count==2 && list.Items.Cast<Frame>().All(f=>f.IsRaf && f.SuspectRaf) &&
+                    Count(shell.Q<Button>("FilterLabel0"))=="2","Type scope or label counts");
+                shell.Mark(1);
+                Click(shell.Q<Button>("FilterLabel1"));
+                Check(Count(button)=="1" && list.Items.Count==1,"Combined label and damage filters");
+                shell.Mark(2);
+                Check(list.Items.Count==0 && Count(button)=="0","Relabel did not refresh damaged count");
+                shell.Undo();
+                Check(list.Items.Count==1 && Count(button)=="1","Undo lost damage filter");
+                Click(shell.Q<Button>("FilterAll"));
+                Check(list.Items.Count==6 && Count(button)=="2","Clear filters");
+                Click(shell.Q<Button>("ToggleFolders"));
+                win.UpdateLayout();
+                Check(button.IsVisible && shell.Q<Border>("Toolbar").IsAncestorOf(button),"No compact filter");
+                Click(button);
+                Click(shell.Q<Button>("Convert"));
+                Check(!button.IsVisible && list.Items.Count>2,"Damage filter leaked into Develop");
+                Click(shell.Q<Button>("Cull"));
+                Check(button.IsVisible && Count(button)=="2" && list.Items.Count==6,"Lost results on mode transition");
+                Click(button);
+                var first=(Frame)list.Items[0];
+                File.SetLastWriteTimeUtc(first.FilePath,DateTime.UtcNow.AddMinutes(-4));
+                Click(run);
+                TestSuite.Wait(()=>run.IsEnabled && first.Integrity==RafStatus.Unreadable,"Recheck not finished");
+                Check(list.Items.Count==1 && Count(button)=="1" && shell.SelectedFrames().Single().Name=="B.RAF",
+                    "Read error remained in damage results");
+                Click(shell.Q<Button>("DeletePhoto"));
+                Check(list.Items.Count==0 && Count(button)=="0" && button.IsEnabled,"Stale count after deleting last match");
+                Click(button);
+                Check(list.Items.Count==5 && !button.IsEnabled,"Could not leave empty damage filter");
+                Load(shell,otherFolder,false,false);
+                Check(!button.IsVisible && images.ToolTip.ToString().IndexOf("PNG",StringComparison.Ordinal)<0,
+                    "Old filters followed the new folder");
+            }
+            finally { shell.Win.Close(); }
         }
 
         internal static void Run()
@@ -143,6 +228,9 @@ namespace RawDesk
                 shell=Open();
                 Load(shell,roll,true,false);
                 Results(shell);
+                shell.Win.Close();
+                shell=null;
+                DamageFilter(jpeg);
                 Console.WriteLine("RAF check UI OK: folder prompt, both choices, restart, manual check, filters, progress and warnings.");
             }
             finally

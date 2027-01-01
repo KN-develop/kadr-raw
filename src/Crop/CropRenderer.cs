@@ -61,6 +61,16 @@ namespace RawDesk
             return result;
         }
 
+        internal static bool HasAlpha(BitmapSource image)
+        {
+            var f=image.Format;
+            if(f==PixelFormats.Bgra32 || f==PixelFormats.Pbgra32 || f==PixelFormats.Rgba64 ||
+                f==PixelFormats.Prgba64 || f==PixelFormats.Rgba128Float || f==PixelFormats.Prgba128Float) return true;
+            if(image.Palette!=null)
+                foreach(var color in image.Palette.Colors) if(color.A!=255) return true;
+            return false;
+        }
+
         static BitmapSource Resample(BitmapSource image,Crop crop,int width,int height)
         {
             double angle=crop.Angle*Math.PI/180, cos=Math.Cos(angle),sin=Math.Sin(angle);
@@ -86,24 +96,27 @@ namespace RawDesk
                     Math.Abs(cx-(w-1)*.5)+rx-halo,Math.Abs(cy-(h-1)*.5)+ry-halo);
             }
             if(left>right || top>bottom) throw new InvalidDataException(L.T("Рамка находится вне кадра."));
-            int cols=right-left+1,rows=bottom-top+1,stride=checked(cols*3);
+            // Interpolate premultiplied channels so invisible RGB values in a
+            // transparent pixel cannot bleed into a neighbouring visible edge.
+            int channels=HasAlpha(image)?4:3;
+            var format=channels==4?PixelFormats.Pbgra32:PixelFormats.Bgr24;
+            int cols=right-left+1,rows=bottom-top+1,stride=checked(cols*channels);
             var input=new byte[checked(stride*rows)];
-            var output=new byte[checked(width*height*3)];
-            if(image.Format!=PixelFormats.Bgr24) image=new FormatConvertedBitmap(image,PixelFormats.Bgr24,null,0);
+            var output=new byte[checked(width*height*channels)];
+            if(image.Format!=format) image=new FormatConvertedBitmap(image,format,null,0);
             image.CopyPixels(new Int32Rect(left,top,cols,rows),input,stride,0);
             double x0=cx-left-cos*(width-1)*.5-sin*(height-1)*.5;
             double y0=cy-top+sin*(width-1)*.5-cos*(height-1)*.5;
             Parallel.For(0,height,y=>
             {
                 double sx=x0+y*sin,sy=y0+y*cos;
-                int dst=y*width*3;
+                int dst=y*width*channels;
                 for(int x=0;x<width;x++,sx+=cos,sy-=sin)
                 {
                     double px=sx,py=sy;
                     if(map!=null && !map.Sample(sx,sy,out px,out py))
                     {
-                        output[dst]=output[dst+1]=output[dst+2]=255;
-                        dst+=3;
+                        for(int c=0;c<channels;c++) output[dst++]=255;
                         continue;
                     }
                     // Clamp the interpolation halo, never extend the image
@@ -111,8 +124,8 @@ namespace RawDesk
                     double u=Math.Min(cols-1,Math.Max(0,px)),v=Math.Min(rows-1,Math.Max(0,py));
                     int ix=(int)u,iy=(int)v;
                     int fx=(int)((u-ix)*256+.5),fy=(int)((v-iy)*256+.5);
-                    int a=iy*stride+ix*3,b=ix+1<cols?a+3:a,step=iy+1<rows?stride:0;
-                    for(int c=0;c<3;c++,a++,b++)
+                    int a=iy*stride+ix*channels,b=ix+1<cols?a+channels:a,step=iy+1<rows?stride:0;
+                    for(int c=0;c<channels;c++,a++,b++)
                     {
                         int upper=input[a]*(256-fx)+input[b]*fx;
                         int lower=input[a+step]*(256-fx)+input[b+step]*fx;
@@ -120,7 +133,7 @@ namespace RawDesk
                     }
                 }
             });
-            var result=BitmapSource.Create(width,height,image.DpiX,image.DpiY,PixelFormats.Bgr24,null,output,width*3);
+            var result=BitmapSource.Create(width,height,image.DpiX,image.DpiY,format,null,output,width*channels);
             result.Freeze();
             return result;
         }

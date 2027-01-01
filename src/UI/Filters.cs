@@ -10,15 +10,26 @@ namespace RawDesk
     internal sealed partial class Shell
     {
         readonly HashSet<int> labelFilter=new HashSet<int>();
-        bool? rawFilter;
-        bool HasFilters { get { return rawFilter.HasValue || labelFilter.Count>0; } }
+        enum FileFilter { All,Raw,Raster,Damaged }
+        FileFilter fileFilter;
+        bool HasFilters { get { return fileFilter!=FileFilter.All || labelFilter.Count>0; } }
         bool MatchesLabel(int label) { return labelFilter.Count==0 || labelFilter.Contains(label); }
         bool InMode(Frame frame) { return !edit || !frame.IsCullOnly; }
-        bool MatchesType(Frame frame) { return InMode(frame) && (!rawFilter.HasValue || frame.IsRaw==rawFilter.Value); }
+        bool MatchesType(Frame frame)
+        {
+            if(!InMode(frame)) return false;
+            switch(fileFilter)
+            {
+                case FileFilter.Raw: return frame.IsRaw;
+                case FileFilter.Raster: return frame.IsRaster;
+                case FileFilter.Damaged: return frame.IsRaf && frame.SuspectRaf;
+                default: return true;
+            }
+        }
         void ClearFilters()
         {
             labelFilter.Clear();
-            rawFilter=null;
+            fileFilter=FileFilter.All;
         }
         internal void Filter(int label)
         {
@@ -26,23 +37,60 @@ namespace RawDesk
             else if(!labelFilter.Add(label)) labelFilter.Remove(label);
             Rebind(0,SelectedFrames());
         }
-        void FilterType(bool raw)
+        void FilterType(FileFilter type)
         {
-            rawFilter=rawFilter==raw ? (bool?)null : raw;
+            fileFilter=fileFilter==type?FileFilter.All:type;
             Rebind(0,SelectedFrames());
         }
 
         // Keep counts by type and label so navigation never scans the roll for totals.
         readonly int[] rawTotals=new int[Frame.Names.Length], jpegTotals=new int[Frame.Names.Length];
+        readonly int[] damagedTotals=new int[Frame.Names.Length];
+        readonly HashSet<Frame> damagedFiles=new HashSet<Frame>();
+        bool hasCheckedRafs;
+        int nonJpegImages;
         int[] Totals(Frame frame) { return frame.IsRaw?rawTotals:jpegTotals; }
+        bool TrackDamage(Frame frame,bool damaged)
+        {
+            bool changed=damaged?damagedFiles.Add(frame):damagedFiles.Remove(frame);
+            if(changed) damagedTotals[frame.Label]+=damaged?1:-1;
+            return changed;
+        }
+        void CountFrame(Frame frame,int delta)
+        {
+            Totals(frame)[frame.Label]+=delta;
+            if(frame.IsRaster && !frame.IsJpeg) nonJpegImages+=delta;
+            if(!frame.IsRaf) return;
+            if(delta>0 && frame.Integrity!=RafStatus.Pending) hasCheckedRafs=true;
+            TrackDamage(frame,delta>0 && frame.SuspectRaf);
+        }
         void CountLabels()
         {
             Array.Clear(rawTotals,0,rawTotals.Length);
             Array.Clear(jpegTotals,0,jpegTotals.Length);
-            foreach(var frame in frames) Totals(frame)[frame.Label]++;
+            Array.Clear(damagedTotals,0,damagedTotals.Length);
+            damagedFiles.Clear();
+            hasCheckedRafs=false;
+            nonJpegImages=0;
+            foreach(var frame in frames) CountFrame(frame,1);
         }
-        Action<bool,int> showAll, showRaw, showJpeg;
-        TextBlock rawTitle;
+        void IntegrityChecked(Frame frame)
+        {
+            // A recheck can change a previous warning into a clean result
+            // or a read error. Only changed membership needs a new binding.
+            hasCheckedRafs=true;
+            bool changed=TrackDamage(frame,frame.SuspectRaf);
+            if(changed && fileFilter==FileFilter.Damaged && !deleting)
+            {
+                // A read error can remove the open photo on recheck. Keep
+                // the user's in-progress crop if the photo no longer matches.
+                if(Cropping && frame==current && !frame.SuspectRaf) fileFilter=FileFilter.All;
+                Rebind(Math.Max(0,index),SelectedFrames());
+            }
+            DisplayRafCheck();
+        }
+        Action<bool,int> showAll,showRaw,showJpeg,showDamaged;
+        TextBlock rawTitle,rasterTitle;
         readonly Action<bool,int>[] showLabel=new Action<bool,int>[Frame.Names.Length];
         Action<bool> placeLabelButtons;
 
@@ -60,6 +108,20 @@ namespace RawDesk
             if(label>=0) Dock(row,Circle(label));
             var caption=Text(title,12);
             if(name=="FilterRaf") rawTitle=caption;
+            if(name=="FilterJpeg") rasterTitle=caption;
+            if(name=="FilterDamaged")
+            {
+                var sign=Text("!",12,Ink("#17181B"));
+                sign.FontWeight=FontWeights.Bold;
+                sign.HorizontalAlignment=HorizontalAlignment.Center;
+                Dock(row,new Border { Child=sign,Background=Ink("#FF947E"),CornerRadius=new CornerRadius(3),
+                    Width=16,Height=16,Margin=new Thickness(0,0,6,0) });
+                placeLabelButtons+=delegate(bool sidebar)
+                {
+                    caption.Text=sidebar?title:"RAF";
+                    button.Margin=sidebar?new Thickness(0,4,0,0):new Thickness(4,0,0,0);
+                };
+            }
             if(label>=0)
             {
                 caption.Margin=new Thickness(6,0,0,0);
@@ -72,7 +134,8 @@ namespace RawDesk
             }
             row.Children.Add(caption);
             button.Content=row;
-            Q<UniformGrid>(label<0?"TypeFilters":"LabelFilters").Children.Add(button);
+            if(name=="FilterDamaged") Q<StackPanel>("Filters").Children.Insert(1,button);
+            else Q<UniformGrid>(label<0?"TypeFilters":"LabelFilters").Children.Add(button);
             return delegate(bool active,int number)
             {
                 Highlight(button,active);
@@ -84,8 +147,11 @@ namespace RawDesk
         void MakeFilters()
         {
             showAll=AddFilter("FilterAll",L.T("Все"),L.T("Сбросить все фильтры"),()=>Filter(-1));
-            showRaw=AddFilter("FilterRaf","RAW","",()=>FilterType(true));
-            showJpeg=AddFilter("FilterJpeg","JPEG",L.T("Только JPG и JPEG · повторный щелчок снимает фильтр типа"),()=>FilterType(false));
+            showRaw=AddFilter("FilterRaf","RAW","",()=>FilterType(FileFilter.Raw));
+            showJpeg=AddFilter("FilterJpeg","JPEG",L.T("Только JPG и JPEG · повторный щелчок снимает фильтр типа"),()=>FilterType(FileFilter.Raster));
+            showDamaged=AddFilter("FilterDamaged",L.T("Повреждённые RAF"),
+                L.T("Только RAF с признаками повреждения («!») · повторный щелчок снимает фильтр типа"),
+                ()=>FilterType(FileFilter.Damaged));
             for(int i=0;i<Frame.Names.Length;i++)
             {
                 int label=i;
@@ -121,18 +187,33 @@ namespace RawDesk
         }
         void UpdateFilters()
         {
+            string title=nonJpegImages>0?"JPG+":"JPEG";
+            if(rasterTitle.Text!=title)
+            {
+                rasterTitle.Text=title;
+                var button=B("FilterJpeg");
+                string tip=nonJpegImages>0?L.T("JPG, JPEG, PNG, BMP, TIF и TIFF · повторный щелчок снимает фильтр типа"):
+                    L.T("Только JPG и JPEG · повторный щелчок снимает фильтр типа");
+                button.ToolTip=tip;
+                AutomationProperties.SetName(button,tip);
+            }
             // Each group shows the available counts under the other group's filter.
-            int raw=0, jpeg=0;
+            int raw=0,jpeg=0,damaged=0;
+            bool warnings=fileFilter==FileFilter.Damaged;
             for(int i=0;i<showLabel.Length;i++)
             {
-                if(MatchesLabel(i)) { raw+=rawTotals[i]; jpeg+=jpegTotals[i]; }
-                int count=(rawFilter==false?0:rawTotals[i])+(rawFilter==true?0:jpegTotals[i]);
+                if(MatchesLabel(i)) { raw+=rawTotals[i]; jpeg+=jpegTotals[i]; damaged+=damagedTotals[i]; }
+                int count=warnings?damagedTotals[i]:(fileFilter==FileFilter.Raster?0:rawTotals[i])+
+                    (fileFilter==FileFilter.Raw?0:jpegTotals[i]);
                 showLabel[i](labelFilter.Contains(i),count);
             }
             showAll(!HasFilters,frames.Count);
-            showRaw(rawFilter==true,raw);
-            showJpeg(rawFilter==false,jpeg);
-            B("Batch").IsEnabled=edit && !busy && rawFilter!=false && raw>0;
+            showRaw(fileFilter==FileFilter.Raw,raw);
+            showJpeg(fileFilter==FileFilter.Raster,jpeg);
+            showDamaged(warnings,damaged);
+            Show("FilterDamaged",!edit && (warnings || (rafCount>0 && hasCheckedRafs && !checkingRafs)));
+            B("FilterDamaged").IsEnabled=warnings || damagedFiles.Count>0;
+            B("Batch").IsEnabled=edit && !busy && fileFilter!=FileFilter.Raster && raw>0;
             T("FilterResult").Text=L.F("{0} из {1}",visible.Count,frames.Count);
             T("FilterResult").Foreground=HasFilters?Gold:Muted;
         }

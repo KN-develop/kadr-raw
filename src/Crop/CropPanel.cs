@@ -46,6 +46,8 @@ namespace RawDesk
             angleSlider.LostMouseCapture+=delegate { DrawCrop(); };
             degrees.LostKeyboardFocus+=delegate { if(Cropping && !cropSync) ReadAngle(); };
             Click("CropButton",OpenCrop);
+            Click("SaveImage",SaveImage);
+            Click("RevertImage",RevertImage);
             Click("CropCancel",CloseCrop);
             Click("CropApply",ApplyCrop);
             Click("CropSetRatio",delegate { SetCustomRatio(); });
@@ -73,23 +75,31 @@ namespace RawDesk
         void UpdateCropButton()
         {
             var b=B("CropButton");
-            b.IsEnabled=current!=null && current.IsRaf && local!=null && local.Image!=null && (!busy || runningProof!=null);
+            b.IsEnabled=current!=null && local!=null && local.Image!=null && !readingImageSave &&
+                (!busy || runningProof!=null);
             bool applied=b.IsEnabled && local.Crop.HasFraming;
             b.Foreground=applied?Gold:Light;
-            b.ToolTip=applied?L.T("Изменить сохранённое кадрирование · C"):L.T("Кадрировать и выровнять текущий RAF · C");
+            b.ToolTip=applied?L.T("Изменить сохранённое кадрирование · C"):L.T("Кадрировать и выровнять снимок · C");
             var geometry=B("PerspectiveButton");
             geometry.IsEnabled=b.IsEnabled;
             geometry.Foreground=b.IsEnabled && !local.Crop.Perspective.IsIdentity?Gold:Light;
+            Show("GeometryPanel",!Cropping && current!=null);
+            Show("ImageSaveActions",ImageEdited);
+            if(!Cropping && !edit)
+                T("Keys").Text=ImageEdited?L.T("C  Кадрирование      P  Перспектива      Ctrl+S  Сохранить"):CullKeys;
+            B("SaveImage").Content=current!=null && current.IsCullOnly?L.T("Сохранить JPEG…"):L.T("Сохранить");
+            B("RevertImage").IsEnabled=B("SaveImage").IsEnabled=CanSaveImage;
+            UpdateImageInspector();
         }
         void OpenCrop()
         {
-            if(Cropping || !edit || !B("CropButton").IsEnabled) return;
+            if(Cropping || !B("CropButton").IsEnabled) return;
             if(local.CropError!=null) { Note(local.CropError); return; }
             if(fullscreen) Fullscreen();
             draft=local.Crop.Copy();
             Show("Notice",false);
             Show("CropSurface",true); Show("CropPanel",true); Show("CropActions",true);
-            Show("OptionsScroll",false); Show("ExportPanel",false);
+            Show("OptionsScroll",false); Show("ExportPanel",false); Show("DeletePanel",false);
             Q<ScrollViewer>("CropPanel").ScrollToHome();
             SetPerspectiveTab(false); SyncCrop(); UpdateBars();
             T("Keys").Text=L.T("C  Кадрирование      P  Перспектива      O  Сетка      Enter  Применить      Esc  Отмена");
@@ -106,9 +116,9 @@ namespace RawDesk
             Q<Image>("CropPicture").Source=null;
             guides.Children.Clear();
             Show("CropSurface",false); Show("CropPanel",false); Show("CropActions",false);
-            Show("OptionsScroll",true); Show("ExportPanel",edit);
+            Show("OptionsScroll",true); Show("ExportPanel",edit); Show("DeletePanel",!edit);
             DrawHistogram();
-            T("Keys").Text=EditorKeys;
+            T("Keys").Text=edit?EditorKeys:CullKeys;
             UpdateBars();
             if(Win.IsActive) Keyboard.Focus(Win);
         }
@@ -127,14 +137,16 @@ namespace RawDesk
                 { Note(L.T("Добавьте вторую направляющую или уберите первую.")); return; }
                 next.Perspective.ClearAlignment();
             }
-            try { CropStore.Save(current.FilePath,next); }
+            try { CropStore.Save(current,next); }
             catch(Exception e) { Error(L.T("Не удалось сохранить кадрирование. ")+e.Message); return; }
             CloseCrop();
             ShowSavedCrop(current,next);
-            Note(next.IsEmpty?L.T("Геометрия сброшена"):L.T("Геометрия сохранена   ·   ")+current.Name);
+            Note(!next.ChangesPixels?L.T("Геометрия сброшена"):current.IsRaf?
+                L.T("Геометрия сохранена   ·   ")+current.Name:L.T("Правки применены. Для записи в файл нажмите «Сохранить»."));
         }
         void ShowSavedCrop(Frame frame,Crop crop)
         {
+            frame.ShowDraft(crop.ChangesPixels);
             cache.SetCrop(frame,crop);
             frame.Queue.Invalidate(frame);
             if(frame!=current) return;

@@ -188,6 +188,7 @@ namespace RawDesk
             RafCheckTests.Run();
             PhotoCopiesTests.Run();
             ImageClipboardTests.Run();
+            ImageSaveTests.Run();
             WindowLayoutTests.Run();
             LanguageTests.Run();
             UpdatePanelTests.Run();
@@ -339,6 +340,8 @@ namespace RawDesk
                 if(PreviewTests.Main()!=0 || ProfileTests.Main()!=0 || ModelTests.Main()!=0 ||
                     TransportTests.Main()!=0 || DevelopTests.Main()!=0) return 1;
             RawPreviewTests.Check();
+            RasterTests.Run();
+            EditedImageTests.Run();
             RafIntegrityTests.Run();
             PairingTests.Run();
             LibraryTests.Check();

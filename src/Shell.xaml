@@ -505,29 +505,39 @@
       <StackPanel>
        <CheckBox x:Name="AutoProof" Content="Автопредпросмотр" Margin="2,1,0,10" Focusable="False"
                  ToolTip="Обновлять превью после правок. При возврате к отредактированному RAF камера нужна только при отсутствии подходящего превью в кэше."/>
-       <UniformGrid Columns="2" Margin="-3,0,-3,8">
-        <Button x:Name="CropButton" Padding="4,4" Margin="3,0" FontSize="12" ToolTip="Кадрировать и выровнять текущий RAF · C">
+       <DockPanel x:Name="ProofActions" Margin="0,0,0,8">
+        <Button x:Name="Batch" DockPanel.Dock="Right" Margin="7,0,0,0" Content="По фильтру" Padding="10,6" ToolTip="Проявить все RAF, показанные в ленте"/>
+        <Button x:Name="Proof" Content="Предпросмотр" ToolTip="Сравнить без сохранения · Shift+Enter"/>
+       </DockPanel>
+       <DockPanel x:Name="DevelopActions">
+        <Button x:Name="OtherFolder" DockPanel.Dock="Right" Content="…" ToolTip="Проявить в другую папку…" Margin="7,0,0,0" Padding="12,5" FontSize="16"/>
+        <Button x:Name="Export" Style="{StaticResource accent}" Content="Проявить в JPEG рядом" Padding="10,8" ToolTip="Сохранить рядом с RAF без перезаписи · Enter"/>
+       </DockPanel>
+       <Button x:Name="ReturnRaw" Visibility="Collapsed" Content="К исходному RAF" Padding="9,5" Margin="0,6,0,0"/>
+      </StackPanel>
+     </Border>
+     <Border x:Name="GeometryPanel" DockPanel.Dock="Bottom" BorderBrush="#393B40" BorderThickness="0,1,0,0" Background="#25262A" Padding="15,10,15,0">
+      <StackPanel>
+       <UniformGrid Columns="2" Margin="-3,0">
+        <Button x:Name="CropButton" Padding="4,4" Margin="3,0" FontSize="12" ToolTip="Кадрировать и выровнять снимок · C">
          <StackPanel Orientation="Horizontal">
           <Path Data="M0,3.5 L10.5,3.5 10.5,14 M3.5,0 L3.5,10.5 14,10.5" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.5" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <TextBlock Text="Кадрировать"/>
          </StackPanel>
         </Button>
-        <Button x:Name="PerspectiveButton" Padding="4,4" Margin="3,0" FontSize="12" ToolTip="Исправить перспективу текущего RAF · P">
+        <Button x:Name="PerspectiveButton" Padding="4,4" Margin="3,0" FontSize="12" ToolTip="Исправить перспективу снимка · P">
          <StackPanel Orientation="Horizontal">
           <Path Data="M3,2 L12,0 15,14 0,12 Z M7.5,1 L7.5,13 M1.5,7 L13.5,7" Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" StrokeThickness="1.25" VerticalAlignment="Center" Margin="0,0,6,0"/>
           <TextBlock Text="Перспектива"/>
          </StackPanel>
         </Button>
        </UniformGrid>
-       <DockPanel Margin="0,0,0,8">
-        <Button x:Name="Batch" DockPanel.Dock="Right" Margin="7,0,0,0" Content="По фильтру" Padding="10,6" ToolTip="Проявить все RAF, показанные в ленте"/>
-        <Button x:Name="Proof" Content="Предпросмотр" ToolTip="Сравнить без сохранения · Shift+Enter"/>
+       <DockPanel x:Name="ImageSaveActions" Margin="0,8,0,2" Visibility="Collapsed">
+        <Button x:Name="RevertImage" DockPanel.Dock="Right" Margin="7,0,0,0" Padding="10,5" ToolTip="Убрать правки и показать исходный файл" AutomationProperties.Name="Убрать правки">
+         <TextBlock Style="{StaticResource icon}" Text="&#xE7A7;"/>
+        </Button>
+        <Button x:Name="SaveImage" Style="{StaticResource accent}" Content="Сохранить" Padding="8,7" ToolTip="Сохранить изменения снимка · Ctrl+S"/>
        </DockPanel>
-       <DockPanel>
-        <Button x:Name="OtherFolder" DockPanel.Dock="Right" Content="…" ToolTip="Проявить в другую папку…" Margin="7,0,0,0" Padding="12,5" FontSize="16"/>
-        <Button x:Name="Export" Style="{StaticResource accent}" Content="Проявить в JPEG рядом" Padding="10,8" ToolTip="Сохранить рядом с RAF без перезаписи · Enter"/>
-       </DockPanel>
-       <Button x:Name="ReturnRaw" Visibility="Collapsed" Content="К исходному RAF" Padding="9,5" Margin="0,6,0,0"/>
       </StackPanel>
      </Border>
      <Border x:Name="CropActions" DockPanel.Dock="Bottom" BorderBrush="#393B40" BorderThickness="0,1,0,0" Background="#25262A" Padding="15,12" Visibility="Collapsed">
@@ -637,6 +647,20 @@
         <TextBlock Style="{StaticResource heading}" Text="ПАРАМЕТРЫ СЪЁМКИ"/>
         <StackPanel x:Name="Metadata" Margin="0,9,0,0"/>
        </StackPanel>
+       <StackPanel x:Name="ImagePane" Visibility="Collapsed" Margin="16,16,16,18">
+        <TextBlock Text="ОРИГИНАЛ" Style="{StaticResource heading}"/>
+        <Border Background="#191A1D" Margin="0,10,0,10" CornerRadius="4" Height="155">
+         <Image x:Name="OriginalPhoto" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+        </Border>
+        <TextBlock x:Name="OriginalName" FontSize="14" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+        <TextBlock x:Name="OriginalSize" Margin="0,5,0,0" Foreground="{StaticResource muted}"/>
+        <StackPanel x:Name="ImageChanges">
+         <Border Height="1" Background="{StaticResource stroke}" Margin="0,16,0,15"/>
+         <TextBlock Text="ПОСЛЕ ПРАВОК" Style="{StaticResource heading}"/>
+         <TextBlock x:Name="EditedSize" Margin="0,7,0,0" Foreground="{StaticResource gold}" FontSize="15"/>
+         <TextBlock Text="Черновик сохранён. Исходный файл не изменён." TextWrapping="Wrap" Foreground="{StaticResource muted}" Margin="0,7,0,0"/>
+        </StackPanel>
+       </StackPanel>
        <StackPanel x:Name="EditPane" Margin="16,15,16,22" Visibility="Collapsed"/>
       </StackPanel>
      </ScrollViewer>
@@ -660,6 +684,10 @@
         <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="20"/></Grid.RowDefinitions>
         <Border CornerRadius="2" Background="#18191B"/>
         <Image x:Name="thumbnail" Source="{Binding Thumb}" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+        <Border x:Name="imageDraft" Visibility="Collapsed" VerticalAlignment="Bottom" HorizontalAlignment="Left"
+                Background="#ED292A2E" CornerRadius="3" Padding="4" Margin="3" ToolTip="Есть правки. Исходный файл не изменён.">
+         <TextBlock Style="{StaticResource icon}" FontSize="11" Foreground="{StaticResource gold}" Text="&#xE70F;"/>
+        </Border>
         <Border x:Name="rafBadge" Style="{StaticResource rafSignal}" VerticalAlignment="Top" HorizontalAlignment="Center"
                 Margin="3" Width="21" Height="19" Background="{Binding BorderBrush,RelativeSource={RelativeSource Self}}"
                 ToolTip="{Binding IntegrityHint}" AutomationProperties.Name="{Binding IntegrityHint}">
@@ -694,6 +722,7 @@
        <DataTrigger Binding="{Binding LinkLeft}" Value="True"><Setter TargetName="leftLink" Property="Visibility" Value="Visible"/></DataTrigger>
        <DataTrigger Binding="{Binding LinkRight}" Value="True"><Setter TargetName="rightLink" Property="Visibility" Value="Visible"/></DataTrigger>
        <DataTrigger Binding="{Binding IsRaw}" Value="True"><Setter TargetName="kind" Property="Foreground" Value="#FFCB85"/></DataTrigger>
+       <DataTrigger Binding="{Binding HasImageDraft}" Value="True"><Setter TargetName="imageDraft" Property="Visibility" Value="Visible"/></DataTrigger>
        <Trigger Property="IsMouseOver" Value="True">
         <Setter TargetName="card" Property="Background" Value="#3A3C42"/>
         <Setter TargetName="picked" Property="Visibility" Value="Visible"/>

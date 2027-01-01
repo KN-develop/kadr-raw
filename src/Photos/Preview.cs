@@ -39,14 +39,16 @@ namespace RawDesk
     {
         private const string Ifd = "/app1/ifd/";
         private const string Exif = Ifd + "exif/";
+        const BitmapCreateOptions Native = BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile;
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
-        internal static BitmapSource Thumbnail(Frame frame, int edge, string path = null, BitmapSource proof = null)
+        internal static BitmapSource Thumbnail(Frame frame, int edge, string path = null, BitmapSource proof = null,
+            Action<Crop> onCrop = null)
         {
-            if (!frame.IsRaf) return Decode(frame.FilePath, edge);
             Crop crop = null;
-            try { crop = CropStore.Read(frame.FilePath); }
-            catch { } // A stale or damaged crop must not hide a readable RAF.
+            try { crop = CropStore.Read(frame); }
+            catch { } // A stale or damaged crop must not hide a readable photo.
+            if(crop!=null && onCrop!=null) onCrop(crop);
             if (crop != null && crop.IsEmpty) crop = null;
             BitmapSource source;
             if (proof == null) source = Decode(path ?? frame.FilePath, edge, null, crop);
@@ -89,7 +91,13 @@ namespace RawDesk
             return Decode(path, maxEdge, info, null);
         }
 
-        static BitmapSource Decode(string path, int maxEdge, PhotoInfo info, Crop scaleForCrop)
+        // Save in the source colour space when the encoder will retain its profile.
+        internal static BitmapSource DecodeForEdit(string path)
+        {
+            return Decode(path,0,null,null,true);
+        }
+
+        static BitmapSource Decode(string path, int maxEdge, PhotoInfo info, Crop scaleForCrop, bool forEdit=false)
         {
             if (maxEdge < 0) throw new ArgumentOutOfRangeException("maxEdge");
             using (var file = Open(path))
@@ -106,7 +114,7 @@ namespace RawDesk
                 int orientation = stream.Raw.Orientation != 0 ? stream.Raw.Orientation : Orientation(frame);
                 int width = frame.PixelWidth, height = frame.PixelHeight;
                 maxEdge = ThumbnailEdge(maxEdge, width, height, orientation, scaleForCrop);
-                if (stream.CodecExtension != null)
+                if (stream.CodecExtension != null || forEdit)
                 {
                     BitmapSource source = frame;
                     if (maxEdge > 0 && maxEdge < Math.Max(width, height))
@@ -114,7 +122,7 @@ namespace RawDesk
                         double scale = (double)maxEdge / Math.Max(width, height);
                         source = new TransformedBitmap(frame, new ScaleTransform(scale, scale));
                     }
-                    var pixels = new CachedBitmap(source, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+                    var pixels = new CachedBitmap(source, forEdit?Native:BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
                     pixels.Freeze();
                     return Oriented(pixels, orientation);
                 }
@@ -210,7 +218,7 @@ namespace RawDesk
             info.PreviewHeight = swap ? frame.PixelWidth : frame.PixelHeight;
             info.Width = swap ? height : width;
             info.Height = swap ? width : height;
-            if (!Frame.CullOnly(path)) info.AsShot=FujiMetadata.Read(stream);
+            if (stream.RasterKind==null && !Frame.CullOnly(path)) info.AsShot=FujiMetadata.Read(stream);
         }
 
         private static FileStream Open(string path)
@@ -223,7 +231,13 @@ namespace RawDesk
         {
             stream.Position = 0;
             BitmapFrame frame;
-            if (stream.CodecExtension == null)
+            if (stream.RasterKind=="PNG")
+                frame = new PngBitmapDecoder(stream, Native, BitmapCacheOption.None).Frames[0];
+            else if (stream.RasterKind=="BMP")
+                frame = new BmpBitmapDecoder(stream, Native, BitmapCacheOption.None).Frames[0];
+            else if (stream.RasterKind=="TIF" || stream.RasterKind=="TIFF")
+                frame = new TiffBitmapDecoder(stream, Native, BitmapCacheOption.None).Frames[0];
+            else if (stream.CodecExtension == null)
                 frame = new JpegBitmapDecoder(stream, BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0];
             else
             {
@@ -286,7 +300,12 @@ namespace RawDesk
         private static object Query(BitmapMetadata data, string dir, int tag)
         {
             if (data == null) return null;
-            try { return data.GetQuery(dir + "{ushort=" + tag + "}"); }
+            try
+            {
+                // TIFF starts directly at IFD0. Only JPEG wraps the IFD in APP1.
+                if(data.Format=="tiff" || data.Format=="tif") dir=dir.Substring("/app1".Length);
+                return data.GetQuery(dir + "{ushort=" + tag + "}");
+            }
             catch (Exception e) { if (!IsMetadataError(e)) throw; return null; }
         }
 
@@ -322,11 +341,13 @@ namespace RawDesk
             internal readonly bool IsRaf;
             internal readonly RawPreview Raw;
             internal readonly string CodecExtension;
+            internal readonly string RasterKind;
 
             public PreviewStream(FileStream source)
             {
                 file = source;
-                if (file.ReadByte() == 0xff && file.ReadByte() == 0xd8)
+                RasterKind=Frame.OtherRaster(file.Name);
+                if (RasterKind!=null || (file.ReadByte() == 0xff && file.ReadByte() == 0xd8))
                 {
                     length = file.Length;
                 }

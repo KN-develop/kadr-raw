@@ -148,6 +148,40 @@ namespace RawDesk
             catch(OverflowException e) { throw new InvalidDataException(Invalid,e); }
         }
 
+        // An applied edit to a regular image is a local draft until the user
+        // explicitly saves pixels. A replacement has a different file identity
+        // and must never inherit the old transform, even after a crash.
+        static string DraftPath(Frame frame)
+        {
+            return Path.Combine(Store.Root,"image-edits",FrameEdits.FileKey(frame)+Extension);
+        }
+
+        internal static Crop Read(Frame frame)
+        {
+            if(frame.IsRaf) return Read(frame.FilePath);
+            string path=DraftPath(frame);
+            if(!File.Exists(path)) return new Crop();
+            using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
+                return Parse(file,new FileInfo(frame.FilePath));
+        }
+
+        internal static void ClearDraft(Frame frame)
+        {
+            if(frame.IsRaf) throw new InvalidOperationException();
+            string path=DraftPath(frame);
+            if(File.Exists(path) && (File.GetAttributes(path)&FileAttributes.ReparsePoint)==0) File.Delete(path);
+        }
+
+        internal static void Save(Frame frame,Crop crop)
+        {
+            var file=new FileInfo(frame.FilePath);
+            if(!file.Exists || file.Length!=frame.Length || file.LastWriteTimeUtc.Ticks!=frame.WriteUtcTicks)
+                throw new IOException(L.F("Файл изменился или недоступен. Откройте папку заново.   ·   {0}",frame.Name));
+            if(frame.IsRaf) Save(frame.FilePath,crop);
+            else if(crop.IsEmpty) ClearDraft(frame);
+            else Save(frame.FilePath,crop,DraftPath(frame));
+        }
+
         internal static Crop Read(string rawPath)
         {
             string path=PathFor(rawPath);
@@ -161,14 +195,14 @@ namespace RawDesk
                 return Parse(file,new FileInfo(rawPath));
         }
 
-        internal static void Save(string rawPath,Crop crop)
+        internal static void Save(string rawPath,Crop crop,string draftPath=null)
         {
             Validate(crop);
-            string path=PathFor(rawPath);
+            string path=draftPath??PathFor(rawPath);
             bool exists=File.Exists(path);
             // An empty crop overrides a legacy sidecar without modifying the photo folder.
             string legacy=rawPath+Extension;
-            bool hasLegacy=!exists && File.Exists(legacy);
+            bool hasLegacy=draftPath==null && !exists && File.Exists(legacy);
             if(!exists && !hasLegacy && crop.IsEmpty) return;
             string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
             bool created=false;

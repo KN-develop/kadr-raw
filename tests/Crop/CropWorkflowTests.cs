@@ -140,7 +140,8 @@ namespace RawDesk
             shell.SelectCard(jpeg,ModifierKeys.None);
             Picture(shell,"A.jpg",2560,2560);
             var crop=shell.Q<Button>("CropButton");
-            Require(!crop.IsVisible || !crop.IsEnabled,"Can crop an exported JPEG");
+            Require(crop.IsVisible && crop.IsEnabled && shell.Q<Button>("PerspectiveButton").IsEnabled,
+                "Local geometry unavailable on an exported JPEG");
             Click(shell,"ReturnRaw");
             Picture(shell,"A.RAF",64,64);
             Require(shell.Active.Red==3 && shell.Active.Blue==-6,"Returning to the cropped RAF lost its recipe");

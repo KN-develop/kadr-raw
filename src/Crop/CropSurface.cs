@@ -128,7 +128,8 @@ namespace RawDesk
                 Guide(dragStart.X,dragStart.Y,dragEnd.X,dragEnd.Y,Brushes.Black,3);
                 Guide(dragStart.X,dragStart.Y,dragEnd.X,dragEnd.Y,Gold,1.8);
             }
-            int width=local.Info.Width, height=local.Info.Height;
+            int width=current.IsRaf?local.Info.Width:local.Info.PreviewWidth;
+            int height=current.IsRaf?local.Info.Height:local.Info.PreviewHeight;
             if(width<=0 || height<=0) { T("CropSize").Text=""; return; }
             int outputW=Math.Max(1,(int)Math.Round((turn?height:width)*draft.Width,MidpointRounding.AwayFromZero));
             int outputH=Math.Max(1,(int)Math.Round((turn?width:height)*draft.Height,MidpointRounding.AwayFromZero));

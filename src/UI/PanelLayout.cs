@@ -37,9 +37,10 @@ namespace RawDesk
         void ArrangeViewerBar()
         {
             double width=Q<Border>("ViewerBar").ActualWidth;
-            bool twoRows=edit && width<580;
+            bool camera=edit && (current==null || current.IsRaf);
+            bool twoRows=camera && width<580;
             var fast=Q<CheckBox>("FastProof");
-            Show("FastProof",edit);
+            Show("FastProof",camera);
             Grid.SetColumnSpan(Q<DockPanel>("FrameCaption"),twoRows?3:1);
             Grid.SetColumn(fast,twoRows?0:1);
             Grid.SetRow(fast,twoRows?1:0);

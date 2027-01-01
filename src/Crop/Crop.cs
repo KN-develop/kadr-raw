@@ -14,6 +14,7 @@ namespace RawDesk
             get { return Left!=0 || Top!=0 || Width!=1 || Height!=1 || Angle!=0 || Turns!=0 || FlipX || FlipY; }
         }
         public bool IsEmpty { get { return !HasFraming && Perspective.IsDefault; } }
+        public bool ChangesPixels { get { return HasFraming || !Perspective.IsIdentity; } }
         public Crop Copy()
         {
             var copy=(Crop)MemberwiseClone();
