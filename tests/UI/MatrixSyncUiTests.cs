@@ -11,7 +11,9 @@ namespace RawDesk
 {
     internal sealed class MatrixSyncUiTests
     {
-        readonly CameraBankTests.Mock camera=new CameraBankTests.Mock();
+        readonly CameraBankTests.Mock camera=new CameraBankTests.Mock {
+            DeviceId=@"\\?\usb#vid_04cb&pid_02ed#test-body#{6ac27878-a6fa-4155-ba85-f98f491d4f33}"
+        };
         Workspace state=new Workspace();
         Shell shell;
         StackPanel editor;
@@ -337,6 +339,9 @@ namespace RawDesk
                 shell.Active.Name=="Seventh" && !wrongBank && Store.Encode(state.Banks)==banks &&
                 camera.Writes.Count>0 && camera.Writes.All(code=>code==0xD199),
                 "C7 selection lost EV, changed WB mode, or touched other bank settings");
+            camera.BeforeScalarWrite=null;
+            int reads=camera.Reads;
+            camera.Writes.Clear();
             var reset=Find<Button>(editor,"ResetFrame");
             shell.SelectCard(1,System.Windows.Input.ModifierKeys.None);
             Check(shell.ActiveCameraBank==7 && shell.Active.Exposure!=-2 && !wrongBank,
@@ -346,18 +351,54 @@ namespace RawDesk
             shell.SelectCard(0,System.Windows.Input.ModifierKeys.None);
             Check(shell.ActiveCameraBank==7 && shell.Active.Exposure==-2,"Lost C7 or EV on the first frame");
             Click(reset);
-            int reads=camera.Reads;
             SelectBank(7);
-            Check(camera.Reads==reads,"reapplying C7 rescanned a complete matrix");
+            Check(camera.Reads==reads && camera.Writes.Count==0,"returning to the first RAF rescanned C7");
 
-            // Only an inactive shift changes on the camera. A quick refresh must
-            // leave the previous RAF intact and request a new scan on selection.
-            camera.Pairs[7][2][0]=6;
+            // Each bank gets its own full scan. An unchanged quick refresh in
+            // the same connection must not invalidate either one.
+            shell.CameraDeviceChanged("unrelated-device",false);
+            SelectBank(4);
+            Check(camera.Reads>reads && camera.Writes.Count>0 && camera.Writes.All(code=>code==0xD199),
+                "first C4 selection did not load its matrix");
+            reads=camera.Reads;
             Refresh();
-            Check(shell.Active.Pair(2).R==-8,"quick refresh changed the active correction");
+            Check(camera.Reads>reads,"manual refresh skipped the quick read");
+            reads=camera.Reads;
+            SelectHighlightedBank(4);
+            SelectBank(7);
+            SelectBank(4);
+            Check(camera.Reads==reads && camera.Writes.Count==0,"unchanged refresh invalidated cached C4 or C7");
+
+            camera.Pairs[4][2][0]=5;
+            Refresh();
+            reads=camera.Reads;
+            SelectBank(7);
+            Check(camera.Reads==reads && camera.Writes.Count==0,"changed C4 invalidated C7");
+            SelectBank(4);
+            Check(shell.Active.Red==5 && camera.Reads>reads && camera.Writes.Count>0 &&
+                camera.Writes.All(code=>code==0xD199),"changed C4 reused its old matrix");
+            SelectBank(7);
+
+            // The very same body may return with a different inactive shift.
+            // Verify that the next selection refreshes the list and scans C7.
+            reads=camera.Reads;
+            camera.Writes.Clear();
+            shell.CameraDeviceChanged(camera.DeviceId.ToUpperInvariant(),false);
+            camera.Pairs[7][2][0]=6;
+            camera.Names[2]="Reconnected";
+            shell.CameraDeviceChanged(camera.DeviceId,true);
+            Check(shell.Active.Pair(2).R==-8 && camera.Reads==reads && camera.Writes.Count==0,
+                "reconnecting edited the RAF or started a USB operation before selection");
+            Click(reset);
+            camera.BeforeScalarWrite=(code,value)=> { if(camera.Selected!=7) wrongBank=true; };
+            SelectBank(7);
+            Check(state.Camera[1].Name=="Reconnected" && shell.Active.Pair(2).R==6 && !wrongBank &&
+                camera.Reads>reads && camera.Writes.Count>0 && camera.Writes.All(code=>code==0xD199),
+                "reconnecting did not refresh the list and rescan C7");
+            reads=camera.Reads;
+            camera.Writes.Clear();
             SelectHighlightedBank(7);
-            Check(shell.Active.Pair(2).R==6 && !wrongBank && camera.Writes.Count>0 &&
-                camera.Writes.All(code=>code==0xD199),"stale matrix after refreshing C7");
+            Check(camera.Reads==reads && camera.Writes.Count==0,"reconnected C7 was not cached");
             camera.BeforeScalarWrite=null;
 
             // The one-pair writer must compare against the quick view of the
@@ -370,10 +411,15 @@ namespace RawDesk
             });
             Check(camera.Pairs[7][4][0]==-8 && camera.Pairs[7][4][1]==9 && camera.Pairs[7][2][0]==6,
                 "quick write after full C7 selection lost the active or inactive pair");
+            Check(camera.Reads>reads && camera.Writes.Contains(0xD19A) && camera.Writes.Contains(0xD19B) &&
+                !camera.Writes.Contains(0xD199),"one-pair write skipped verification or scanned all modes");
             CheckBalance(7,state.Camera[6]);
             Check(state.CameraMatrices[6] && shell.ActiveCameraBank==7,"quick write dropped the cached C7 matrix or link");
+            reads=camera.Reads;
+            camera.Writes.Clear();
             Click(reset);
             SelectBank(7);
+            Check(camera.Reads==reads && camera.Writes.Count==0,"verified single-pair write invalidated C7");
 
             // The USB reply belongs to A. Moving to B before it completes must
             // never assign A's selected bank to B.
@@ -384,6 +430,22 @@ namespace RawDesk
                 "changing RAF during a bank scan failed");
             Check(shell.ActiveCameraBank==0 && shell.Active.Name==Recipe.DefaultName &&
                 camera.Selected==4 && Store.Encode(state.Banks)==banks,"late bank selection changed another RAF");
+
+            // A successful reply queued just before unplugging cannot mark a bank
+            // as scanned in the next connection or apply it to the current photo.
+            camera.BeforeScalarWrite=(code,value)=>
+            {
+                camera.BeforeScalarWrite=null;
+                shell.Win.Dispatcher.Invoke(delegate
+                {
+                    shell.CameraDeviceChanged(camera.DeviceId,false);
+                    shell.CameraDeviceChanged(camera.DeviceId,true);
+                });
+            };
+            Find<ComboBox>(editor,"CameraList").SelectedIndex=0;
+            TestSuite.Wait(()=>connect.IsEnabled,"bank selection after unplugging");
+            Check(camera.BeforeScalarWrite==null && shell.ActiveCameraBank==0 && !state.CameraMatrices[0] &&
+                !Find<Button>(editor,"SyncBalance").IsEnabled,"stale reply crossed the USB connection boundary");
 
             shell.Win.Close();
             state=Store.LoadWorkspace();
@@ -421,6 +483,8 @@ namespace RawDesk
             var original=Store.Encode(state.Banks);
             var backups=Path.Combine(Store.Root,"backups");
             Sync("ToCamera",cancel:true);
+            Check(state.CameraMatrices[0],"verified comparison did not update the camera snapshot");
+            CheckBalance(1,state.Camera[0]);
             Check(Store.Encode(state.Banks)==original && camera.Values[1][0xD199]==0x8021 &&
                 camera.Writes.Count>0 && camera.Writes.All(code=>code==0xD199),"cancel changed a bank");
             Check(!Directory.Exists(backups) || !Directory.EnumerateFiles(backups).Any(),"backup before confirmation");

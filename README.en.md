@@ -1,4 +1,4 @@
-# Kadr RAW 0.9.7 · Windows x64
+# Kadr RAW 0.9.8 · Windows x64
 
 **Made by photographers, for photographers.**
 
@@ -65,7 +65,7 @@ The app first looks for an embedded JPEG preview, which requires no extra codecs
 1. In **Folders** on the left, click an arrow to expand a branch or click a folder name to view its photos. You can also press **Ctrl+O** or drag a folder or photo into the window. The tree shows the volume label next to each drive letter when available. Click the circular arrow to refresh the tree and volume labels.
 2. Click a thumbnail or use the arrow keys. To select multiple files, click the boxes in the upper-left corners of the thumbnails. **Ctrl+click** adds or removes a single file, **Shift+click** selects a range, and **Ctrl+Shift+click** adds a range to the selection. In the filmstrip, check marks identify selected files and a bright border marks the current photo.
 3. Under **Apply label** on the right, choose a color for the entire selection. **Ctrl+Z** restores all previous labels in one step. **Advance after labeling** moves to the next photo only when a single file is selected.
-4. In **Cull**, press and release **Delete** or click **Move to Recycle Bin…** at the bottom right. Review the file list and confirm once for the entire selection. A paired file moves only if you select it too. To skip the prompt next time, select **Don’t ask again** and confirm. To bring back the prompt, click the gear in the upper-right corner, enable **Confirm before deleting photos**, and click **Save**.
+4. Press and release **Delete** or right-click a thumbnail and choose **Delete**. This works for any photo in **Cull** and only for JPEGs in **Develop**. In **Cull**, you can also click **Move to Recycle Bin…** at the bottom right. Review the file list and confirm once for the entire group. Selecting **Don’t ask again** turns off confirmation in both modes. To bring back the prompt, click the gear in the upper-right corner, enable **Confirm before deleting photos**, and click **Save**.
 5. **Develop** shows only RAF and JPEG files. For development, the camera model recorded in the RAF file must match the connected camera model. When you switch modes, your filters stay in place and only visible files stay selected. The top bar shows the total number of selected files and how many are RAF files. In full screen, the selection count stays above the photo.
 
 ### Filters and paired photos
@@ -78,7 +78,17 @@ Drag the **top edge of the filmstrip** up to enlarge the thumbnails or down to f
 
 In **Cull**, the **RAW** filter includes RAF, NEF, CR2, CR3, ARW, SR2, SRF, DNG, and RAW files. In **Develop**, this filter changes to **RAF**. The **JPEG** filter includes both `.jpg` and `.jpeg` in either mode. You can also select multiple colors and **Unlabeled**. Label counts reflect the selected file type, and file type counts reflect the selected labels. Only visible files stay selected after filtering. Click a filter again to clear it. Click **All** or open another folder to clear all filters.
 
-A turquoise line connects adjacent thumbnails of a raw file and its JPEGs. For example, `DSCF0001.RAF`, `DSCF0001.JPG`, and `DSCF0001_1.jpg` form one group. The app also recognizes suffixes such as `_2`, `_3`, and so on. When you open a folder, exact filename matches take priority. If a filter hides a paired file, the chain icon remains visible. Hover over the icon to see the filenames. You can select and label each file independently.
+A turquoise line connects adjacent thumbnails of a raw file and its JPEGs. For example, `DSCF3953.RAF`, `DSCF3953.JPG`, and `DSCF3953_1.jpg` form one group. The app also recognizes suffixes such as `_2`, `_3`, and so on. When you open a folder, exact filename matches take priority. If a filter hides a paired file, the chain icon remains visible. Hover over the icon to see the filenames.
+
+In **Cull**, enable **Label linked JPEGs** below the color labels to apply or clear a RAW file’s label on all its JPEGs, including those hidden by a filter. For example, labeling `DSCF3953.RAF` red also labels both JPEGs in the example red. Changing a JPEG’s label affects only that JPEG. **Ctrl+Z** restores each photo’s previous color. The app remembers this option, which is off by default.
+
+### Moving multiple files to the Recycle Bin
+
+Pressing **Delete** or choosing **Delete** on a selected thumbnail acts on the selection. In **Develop**, only `.jpg` and `.jpeg` files in a mixed selection move to the Recycle Bin. The RAFs stay selected. Choosing **Delete** on a thumbnail outside the selection affects that file alone. **Label linked JPEGs** leaves your selection unchanged.
+
+In **Develop**, deleting the open JPEG takes you back to its linked RAF with its edits. Kadr RAW clears only the filters that hide the RAF. If the JPEG has no linked RAF, the app selects a neighboring photo.
+
+A progress bar and counter show how many files have been processed. Each thumbnail disappears as its file moves. You can switch to another app while the transfer runs. Click **Stop after this photo** or press **Esc** to stop after the current file. Files that could not be moved remain in the filmstrip. Hover over the message in the status bar for details.
 
 ### Restoring a deleted photo
 
@@ -93,7 +103,7 @@ After moving a file, the app tells you where it went. In the Windows Recycle Bin
 | Esc or click the selection count | Keep only the current photo selected. In full screen, Esc first returns to the normal window |
 | 6, 7, 8, 9, 5 | Apply a red, yellow, green, blue, or purple label, respectively. These keys also work with Ctrl |
 | 0 / Ctrl+Z | Remove the label / undo the last label change in the current folder |
-| Delete | In Cull, move the selected files to the Recycle Bin |
+| Delete | Move selected files to the Recycle Bin in **Cull**, or only selected JPEGs in **Develop** |
 | Mouse wheel over the filmstrip | Scroll thumbnails left or right without changing the current photo |
 | Z or double-click | Toggle between Fit and 100%. Scroll over the main photo to zoom and drag to pan when zoomed in |
 | F11 / Esc | Enter / exit full screen |
@@ -129,12 +139,15 @@ Click **Restore settings from file** to clear adjustments for the current RAF on
 
 To send settings from the open RAF directly to your camera, click **Write photo settings to camera…**. Check the filename, choose a bank (C1–C7), and click **Write to C… and verify**. The app sends supported settings from the file along with your edits. You can skip saving a recipe to the library.
 
-### Copying adjustments between photos
+### Copying settings between photos
 
-1. In **Cull** or **Develop**, right-click an edited RAF thumbnail and choose **Copy adjustments**. The app copies settings from the photo you right-clicked, even if several photos are selected. Copying is unavailable for unedited RAFs.
-2. Right-click another RAF thumbnail and choose **Paste adjustments**. If the photo is selected, the app applies the settings to all selected RAFs. If it is outside the selection, only that photo receives the settings. Kadr RAW skips the source photo, JPEGs, and other file formats.
+1. In **Develop**, right-click a RAF thumbnail and choose **Copy settings**. The app copies that photo’s adjustments and applied crop. You can also copy a crop from a photo with no other edits.
+2. Right-click another RAF thumbnail and choose **Paste settings…**. If the photo is selected, the app applies the settings to all selected RAFs. If it is outside the selection, only that photo receives the settings. Kadr RAW skips the source photo, JPEGs, and other file formats.
+3. The first time you paste, **Adjustments** is collapsed with all settings selected. Click the arrow beside the count to choose individual settings. For example, clear the exposure checkbox to keep each photo’s EV. **White balance** includes the mode, temperature and shifts.
+4. Select **Crop** to transfer the crop, rotation, straightening and flips. Clear **Adjustments** to paste just the crop. Options missing from the source photo are disabled.
+5. Click **Paste**. Kadr RAW remembers your choices across sessions. **Cancel** leaves the photos and your previous choices unchanged.
 
-Pasting transfers the source photo’s **exposure compensation** and any link to a camera bank or local recipe. If you applied a recipe or bank, Kadr RAW copies the full settings with any subsequent edits. For manual adjustments, the app copies only the settings you changed and takes the rest from each destination RAF. The copied settings stay in Kadr RAW until you close the app. Labels, crops, and original files stay intact.
+Pasting a complete recipe or bank retains its link even when you exclude exposure. For manual adjustments, Kadr RAW takes each destination RAF’s original settings into account. The copied settings stay available until you close the app. Labels and original files stay intact.
 
 ## Crop
 
@@ -144,7 +157,7 @@ Pasting transfers the source photo’s **exposure compensation** and any link to
 4. To rotate the photo, move outside the box and drag when the curved double-headed arrow appears. You can also use the slider or enter an angle from −45° to +45°. Click **Straighten along a line** and draw along the horizon or a vertical edge. You can also rotate in 90° steps, flip the image, and display grids. The output JPEG dimensions appear below the aspect ratio controls.
 5. Click **Apply**, press **Enter**, or double-click inside the box. Click **Cancel** or press **Esc** to restore the previous crop. Apply changes before switching photos. To remove the crop, choose **Reset → Apply**.
 
-Each RAF file keeps its own crop, including during batch development. The app applies the crop on the PC to the image returned by the camera. The embedded preview and the comparison view you see while holding Space show the same area. Cropped JPEGs are re-encoded at quality 97. With no crop, the app saves the camera's JPEG without re-encoding it.
+Each RAF file keeps its own crop, including during batch development. Once you apply a crop, the filmstrip thumbnail, the embedded preview and the comparison view you see while holding Space all show the same area. The app applies the crop on the PC to the image returned by the camera. Cropped JPEGs are re-encoded at quality 97. With no crop, the app saves the camera's JPEG without re-encoding it.
 
 When you apply a crop, the app saves the settings in `data\crops\<key>.kadr.xmp`. The key depends on the full path to the RAF file. When transferring your work to another computer, copy the `data` folder and preserve the photos' full paths, including drive letters and filenames, and modification dates. Moving or renaming a RAF file breaks the link to its saved crop. The app reports a mismatch if the file size or modification date changes.
 
@@ -153,6 +166,8 @@ If there is no crop in `data\crops`, the app can read a sidecar from an earlier 
 ## Local recipes
 
 In **Develop**, open a RAF file and go to **Local recipes**. To search, enter words from a recipe’s path or name. Clicking a recipe in the list immediately applies it to all selected RAFs. To keep the current photo’s settings, click **Save as…** before choosing a different recipe.
+
+Kadr RAW preselects the last local recipe you applied. It remembers this choice when you switch photos or restart the app, even if you rename or move the recipe. Click **Load** to apply it to the selected RAFs. The current photo keeps its own adjustments, and a check mark identifies its linked recipe in the list.
 
 ### Saving and updating recipes
 
@@ -192,7 +207,11 @@ The first time you open **Develop**, the app requests the C1–C7 names and sett
 
 Select one or more RAFs and choose a bank under **Camera banks**. Kadr RAW copies the bank’s settings into **Active adjustments** for each selected RAF, including **all 14 R/B pairs**, the Kelvin temperature and the active WB mode. Each photo keeps its own exposure compensation. You can apply the bank directly without creating a local copy or running WB sync.
 
-The first time you select a bank after refreshing the list over USB, Kadr RAW temporarily switches WB modes in that bank to read every pair, then restores and verifies the original mode. **Keep the camera on and the USB cable connected until the read finishes.**
+The first time you select a bank after connecting the camera, Kadr RAW temporarily switches WB modes in that bank to read all 14 pairs, then restores and verifies the original mode. **Keep the camera on and the USB cable connected until the read finishes.**
+
+Kadr RAW remembers each bank’s matrix separately. While the camera stays connected, switching photos or returning to a bank that has already been read skips the full scan. **Check USB** and **↻** keep the matrices for banks whose quick settings still match. After a verified single-pair write, the app updates that pair in the cached matrix.
+
+After you reconnect the camera or restart the app, selecting a bank triggers a fresh scan. **Read and compare** always reads current values. Checks before and after writing to the camera still run for previously scanned banks.
 
 Kadr RAW saves the full set of shifts for use on other photos, even with the camera disconnected. If the full set is missing and the camera is unavailable, the photo’s adjustments stay unchanged. Connect the camera, click **↻** and select the bank.
 
@@ -246,6 +265,8 @@ Select a RAF file in **Develop**. Under **Film and exposure**, adjust exposure c
 When you return to a RAF in **Develop**, Kadr RAW checks the source file, the development settings including EV, and the **Fast preview** setting. If they all match, the saved preview appears without another camera request. This works even after a restart, with **Auto preview** off or with the camera disconnected. If there is no match and **Auto preview** is off, the app shows the embedded RAF preview.
 
 For each RAF, Kadr RAW keeps the latest full-resolution preview and the latest fast preview separately in `data\preview-cache`. It stores uncropped JPEGs and applies the current crop on screen. The cache is for viewing only. Export always uses the camera to develop the RAF again.
+
+Filmstrip thumbnails share this cache. Once the camera generates a preview, the thumbnail shows the processed photo with its recipe and crop. When you reopen the folder, the filmstrip looks for a preview matching each RAF’s adjustments and the selected quality. If none is available, it shows the embedded preview with the saved crop. Scrolling the filmstrip never triggers USB development.
 
 Click the gear icon in the upper-right corner. Under **Preview cache**, set **Disk space limit** to 1, 2, 5, 10 or 20 GB and click **Save**. The default is **2 GB**. When the cache exceeds its limit, Kadr RAW removes the least recently used previews first.
 

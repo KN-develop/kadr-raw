@@ -41,8 +41,55 @@ namespace RawDesk
         private const string Exif = Ifd + "exif/";
         private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
+        internal static BitmapSource Thumbnail(Frame frame, int edge, string path = null, BitmapSource proof = null)
+        {
+            if (!frame.IsRaf) return Decode(frame.FilePath, edge);
+            Crop crop = null;
+            try { crop = CropStore.Read(frame.FilePath); }
+            catch { } // A stale or damaged crop must not hide a readable RAF.
+            if (crop != null && crop.IsEmpty) crop = null;
+            BitmapSource source;
+            if (proof == null) source = Decode(path ?? frame.FilePath, edge, null, crop);
+            else
+            {
+                // The viewer's proof already has its EXIF orientation applied.
+                int width = proof.PixelWidth, height = proof.PixelHeight;
+                double scale = (double)ThumbnailEdge(edge, width, height, 1, crop) / Math.Max(width, height);
+                source = scale >= 1 ? proof : new TransformedBitmap(proof, new ScaleTransform(scale, scale));
+            }
+            BitmapSource image;
+            try { image = CropRenderer.Apply(source, crop); }
+            catch { return Decode(path ?? frame.FilePath, edge); }
+            if (proof == null && !(image is CroppedBitmap)) return image;
+            // Detach the pixels from the full-size source. Constructing a WriteableBitmap
+            // from a proof being displayed can deadlock with WPF's render thread.
+            int stride = (image.PixelWidth * image.Format.BitsPerPixel + 7) / 8;
+            var pixels = new byte[stride * image.PixelHeight];
+            image.CopyPixels(pixels, stride, 0);
+            var copy = BitmapSource.Create(image.PixelWidth, image.PixelHeight, image.DpiX, image.DpiY,
+                image.Format, image.Palette, pixels, stride);
+            copy.Freeze();
+            return copy;
+        }
+
+        static int ThumbnailEdge(int edge, int width, int height, int orientation, Crop crop)
+        {
+            if (crop == null) return edge;
+            // Target the long edge of the crop, bounded by the viewer's decode size.
+            bool swap = (orientation >= 5 && orientation <= 8) != (crop.Turns % 2 != 0);
+            double x = swap ? crop.Height : crop.Width;
+            double y = swap ? crop.Width : crop.Height;
+            double scale = Math.Min(Math.Ceiling(edge / x) / width, Math.Ceiling(edge / y) / height);
+            return (int)Math.Min(2560, Math.Ceiling(scale * Math.Max(width, height)));
+        }
+
         // maxEdge == 0 requests the full resolution of the chosen preview.
         public static BitmapSource Decode(string path, int maxEdge, PhotoInfo info = null)
+        {
+            return Decode(path, maxEdge, info, null);
+        }
+
+        static BitmapSource Decode(string path, int maxEdge, PhotoInfo info, Crop scaleForCrop)
         {
             if (maxEdge < 0) throw new ArgumentOutOfRangeException("maxEdge");
             using (var file = Open(path))
@@ -58,6 +105,7 @@ namespace RawDesk
                 }
                 int orientation = stream.Raw.Orientation != 0 ? stream.Raw.Orientation : Orientation(frame);
                 int width = frame.PixelWidth, height = frame.PixelHeight;
+                maxEdge = ThumbnailEdge(maxEdge, width, height, orientation, scaleForCrop);
                 if (stream.CodecExtension != null)
                 {
                     BitmapSource source = frame;

@@ -129,6 +129,16 @@ namespace RawDesk
         internal static void Check()
         {
             Basic(); DragCases();
+            var source=new Crop { Left=.125,Top=.125,Width=.5,Height=.75,Angle=5,FlipX=true,Aspect="1:1" };
+            var portrait=new PhotoInfo { PreviewWidth=400,PreviewHeight=600 };
+            var pasted=Shell.CropForTarget(source,portrait);
+            CheckCorners(pasted,400,600);
+            Close(pasted.Width*400,pasted.Height*600,"pasted square in portrait");
+            Assert(pasted.FlipX && pasted.Angle==5 && source.Height==.75,"paste changed source or orientation");
+            source.Turns=1;
+            pasted=Shell.CropForTarget(source,portrait);
+            Assert(pasted.Turns==1 && pasted.Height==source.Height && pasted.Left==source.Left &&
+                pasted.Top==source.Top && pasted.Width==source.Width,"same-aspect paste moved the crop");
             Console.WriteLine("Crop geometry OK: fit, movement, eight handles, locked aspect, anchors, rotated bounds.");
         }
     }

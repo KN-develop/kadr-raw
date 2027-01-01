@@ -31,7 +31,7 @@ namespace RawDesk
         // decoded proofs, including the current one. Older JPEGs stay on disk.
         ProofView recentProof,previousProof;
         int proofRevision;
-        bool proofFast;
+        bool proofFast,proofSaved;
         bool CurrentProof { get { return proof!=null && proofRevision==revision && proofFast==State.FastProof; } }
         readonly DispatcherTimer proofDelay=new DispatcherTimer { Interval=TimeSpan.FromMilliseconds(350) };
 
@@ -63,6 +63,7 @@ namespace RawDesk
         {
             CancelProofRead();
             State.FastProof=fast;
+            RefreshCachedThumbnails();
             Dirty();
             // Quality is a viewer preference. It must not edit a RAF or cancel a bank selection.
             if(State.AutoProof && (frameEdited || proof!=null || (runningProof!=null && !runningProof.Discard)))
@@ -72,6 +73,14 @@ namespace RawDesk
                 QueueRestoredProof();
             }
             UpdateProofBadge();
+        }
+
+        void RefreshCachedThumbnails()
+        {
+            if(frames.Count==0) return;
+            frames[0].Queue.FastProof=State.FastProof;
+            foreach(var frame in frames)
+                if(frame.IsRaf && frame.ActiveProof==null) frame.Queue.Invalidate(frame);
         }
 
         // The timer survives a language change, unlike the window's controls.
@@ -113,6 +122,13 @@ namespace RawDesk
             }
             if(runningProof!=null) runningProof.Discard=true;
             if(proof!=null) cropCache.Remove(proof);
+            if(current!=null && current.IsRaf)
+            {
+                current.ActiveProof=null;
+                // While editing, retain the last result just like the viewer. Once
+                // we leave, only a proof matching this RAF's saved settings may stay.
+                if(forget || (proof!=null && (!CurrentProof || !proofSaved))) current.Queue.Invalidate(current);
+            }
             comparing=false; proof=null; proofHistogram=null;
             CancelQueuedProof();
         }
@@ -157,6 +173,9 @@ namespace RawDesk
                 recentProof=view;
             }
             proof=view.Image; proofHistogram=view.Histogram; proofRevision=revision; proofFast=fast;
+            proofSaved=path!=null;
+            current.ActiveProof=proof;
+            current.Queue.Invalidate(current);
             // Wait for this RAF's own crop before showing an uncropped cache hit.
             if(local!=null) RefreshImage();
         }
@@ -221,6 +240,7 @@ namespace RawDesk
         {
             long limit=ProofCacheLimit;
             if(!await Task.Run(()=>proofCache.Trim(limit))) Note(L.T("Не удалось удалить часть превью из кэша."));
+            RefreshCachedThumbnails();
         }
         async void ClearProofCache()
         {
@@ -231,6 +251,8 @@ namespace RawDesk
             UpdateProofBadge();
             bool cleared=await Task.Run(()=>proofCache.Trim(0));
             clearingProofCache=false;
+            proofSaved=false;
+            RefreshCachedThumbnails();
             Note(cleared?L.T("Кэш превью очищен."):L.T("Не удалось удалить часть превью из кэша."));
         }
 

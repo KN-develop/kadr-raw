@@ -37,7 +37,23 @@ namespace RawDesk
             },"Expected "+name+" preview "+width+" x "+height);
             Require(!shell.Q<FrameworkElement>("CropPanel").IsVisible &&
                 !shell.Q<FrameworkElement>("CropActions").IsVisible,"Crop controls still open");
+            // The test RAFs fit in a strip card at their native preview resolution.
+            if(name.EndsWith(".RAF")) Thumbnail(shell,name,width,height);
             if(width==64 && height==64) CheckSquare(shell);
+        }
+
+        static void Thumbnail(Shell shell,string name,int width,int height)
+        {
+            var strip=shell.Q<ListBox>("Strip");
+            var frame=strip.Items.Cast<Frame>().Single(f=>f.Name==name);
+            TestSuite.Wait(delegate
+            {
+                var item=strip.ItemContainerGenerator.ContainerFromItem(frame) as ListBoxItem;
+                if(item==null || item.Template==null) return false;
+                var photo=item.Template.FindName("thumbnail",item) as Image;
+                var image=photo==null?null:photo.Source as BitmapSource;
+                return image!=null && photo.IsVisible && image.PixelWidth==width && image.PixelHeight==height;
+            },"Expected "+name+" thumbnail "+width+" x "+height);
         }
 
         static void CheckSquare(Shell shell)
@@ -194,6 +210,7 @@ namespace RawDesk
                     "Square not saved against A.RAF");
                 var before=File.ReadAllBytes(CropStore.PathFor(a));
                 Click(shell,"Next"); Picture(shell,"B.RAF",96,64);
+                Thumbnail(shell,"A.RAF",64,64);
                 Require(CropStore.Read(b).IsEmpty,"Second file inherited A.RAF framing");
                 Click(shell,"Prev"); Picture(shell,"A.RAF",64,64);
                 OpenCrop(shell);

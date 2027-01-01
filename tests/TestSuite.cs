@@ -14,6 +14,21 @@ namespace RawDesk
 {
     internal static class TestSuite
     {
+        internal static void DeleteTestDirectory(string path)
+        {
+            // Windows can keep a just-deleted file pending until the last reader closes it.
+            for(int attempt=0;;attempt++)
+            {
+                try { Directory.Delete(path,true); return; }
+                catch(IOException e)
+                {
+                    int error=e.HResult & 0xffff;
+                    if((error!=32 && error!=145) || attempt>=5) throw;
+                    Thread.Sleep(60);
+                }
+            }
+        }
+
         internal static void Pump(int ms)
         {
             var frame=new DispatcherFrame();

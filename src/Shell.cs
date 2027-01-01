@@ -139,11 +139,14 @@ namespace RawDesk
             L.Use(state.Language);
             Win=L.LoadWindow();
             Dark(Win);
+            if(openCamera==null)
+                Win.SourceInitialized+=delegate { trackingCamera=CameraNotifications.Listen(Win,CameraDeviceChanged); };
             RestoreWindowLayout();
             toast.Tick+=delegate { toast.Stop(); Show("Notice",false); };
             saving.Tick+=delegate { Flush(); };
             Win.Closing+=delegate(object s,System.ComponentModel.CancelEventArgs e)
             {
+                if(deleting) { e.Cancel=true; StopAfterFrame(); return; }
                 CancelQueuedProof();
                 if(busy) { stop=true; e.Cancel=true; Note(L.T("Дождитесь завершения текущей операции USB.")); return; }
                 RememberWindowLayout();
@@ -161,10 +164,12 @@ namespace RawDesk
                 }
             };
             Win.PreviewLostKeyboardFocus+=delegate { deleteOnRelease=false; };
+            Win.Activated+=delegate { if(fullscreen && current==null) Fullscreen(); };
             Win.Deactivated+=delegate { deleteOnRelease=false; Compare(false); };
-            Win.DragOver+=delegate(object s,DragEventArgs e) { e.Effects=e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None; e.Handled=true; };
+            Win.DragOver+=delegate(object s,DragEventArgs e) { e.Effects=!deleting && e.Data.GetDataPresent(DataFormats.FileDrop)?DragDropEffects.Copy:DragDropEffects.None; e.Handled=true; };
             Win.Drop+=delegate(object s,DragEventArgs e)
             {
+                if(deleting) return;
                 var files=e.Data.GetData(DataFormats.FileDrop) as string[];
                 if(files!=null && files.Length>0) OpenPath(files[0]);
             };
@@ -189,9 +194,11 @@ namespace RawDesk
             Click("Batch",delegate { Export(true); }); Click("Connect",Probe);
             Click("OtherFolder",delegate { Export(false,true); });
             Click("ReturnRaw",ReturnRaw);
-            Click("Stop",delegate { stop=true; B("Stop").IsEnabled=false; });
+            Click("Stop",StopAfterFrame);
             var advance=Q<CheckBox>("Advance"); advance.IsChecked=State.Advance;
             advance.Click+=delegate { State.Advance=advance.IsChecked==true; Dirty(); };
+            var linked=Q<CheckBox>("MarkLinkedJpegs"); linked.IsChecked=State.MarkLinkedJpegs;
+            linked.Click+=delegate { State.MarkLinkedJpegs=linked.IsChecked==true; Dirty(); };
             strip=Q<ListBox>("Strip"); picture=Q<Image>("Picture"); stage=Q<Grid>("Stage");
             SetSelectionControls();
             SetViewer(); SetCropControls(); MakeFilters(); SetPanelLayout(); SetFolderPanel(); MakeLabels(); MakeEditor();
@@ -232,7 +239,7 @@ namespace RawDesk
         Frame[] hiddenRaws;
         Dictionary<string,int> marks=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         int index=-1, folderRequest;
-        bool edit,binding;
+        bool edit,binding,readingFolder;
         Frame current;
         readonly List<Button> tags=new List<Button>();
         readonly List<TextBlock> metadata=new List<TextBlock>();
@@ -251,17 +258,21 @@ namespace RawDesk
         }
         internal async void OpenFolder(string folder, string target)
         {
+            if(deleting) return;
             if (!Flush()) { SyncFolderTree(); return; }
             if(edit && target!=null && Frame.CullOnly(target)) Mode(false);
             treeRequest++;
             int request=++folderRequest;
+            readingFolder=true;
+            B("DeletePhoto").IsEnabled=false;
             T("PathTitle").Text=L.T("Чтение папки…");
             try
             {
                 string dir=Path.GetFullPath(folder);
-                var thumbs=new ThumbQueue(Win.Dispatcher) { Edge=thumbnailEdge };
+                var thumbs=new ThumbQueue(Win.Dispatcher,frameEdits,proofCache) { Edge=thumbnailEdge };
                 var list=await Task.Run(()=>Frame.List(dir,thumbs));
                 if(request!=folderRequest) return;
+                thumbs.FastProof=State.FastProof;
                 if(!Flush()) { T("PathTitle").Text=State.Folder; SyncFolderTree(); return; }
                 var labelPath=Store.Labels(dir);
                 var loaded=File.Exists(labelPath)?new Dictionary<string,int>(Store.Read<Dictionary<string,int>>(labelPath),StringComparer.OrdinalIgnoreCase):
@@ -286,6 +297,10 @@ namespace RawDesk
                 T("PathTitle").Text=State.Folder;
                 SyncFolderTree();
                 Error(L.T("Не удалось открыть папку.\n")+e.Message);
+            }
+            finally
+            {
+                if(request==folderRequest) { readingFolder=false; UpdateSelectionActions(); }
             }
         }
         // Keep the same frames, labels and undo history. Rebuild pairs only when
@@ -330,12 +345,24 @@ namespace RawDesk
             SetInfoPanel();
         }
         // One history entry per user action, even when the original labels differ.
-        readonly Stack<Tuple<Frame,int>[]> history=new Stack<Tuple<Frame,int>[]>();
+        sealed class LabelEdit
+        {
+            public Tuple<Frame,int>[] Changes;
+            // Automatically labeled JPEGs should never become selected by Undo.
+            public Frame[] Selection;
+        }
+        readonly Stack<LabelEdit> history=new Stack<LabelEdit>();
         void ForgetHistory(HashSet<Frame> removed)
         {
-            var keep=history.Reverse().Select(group=>group.Where(x=>!removed.Contains(x.Item1)).ToArray()).ToArray();
+            var keep=history.Reverse().ToArray();
             history.Clear();
-            foreach(var group in keep) if(group.Length>0) history.Push(group);
+            foreach(var group in keep)
+            {
+                group.Changes=group.Changes.Where(x=>!removed.Contains(x.Item1)).ToArray();
+                if(group.Changes.Length==0) continue;
+                group.Selection=group.Selection.Where(f=>!removed.Contains(f)).ToArray();
+                history.Push(group);
+            }
         }
         void ChangeLabel(Frame frame,int label)
         {
@@ -351,11 +378,13 @@ namespace RawDesk
         internal void Undo()
         {
             if(history.Count==0) { Note(L.T("Нет изменений меток для отмены.")); return; }
-            var last=history.Pop();
+            var action=history.Pop();
+            var last=action.Changes;
             foreach(var item in last) ChangeLabel(item.Item1,item.Item2);
-            var restored=last.Select(x=>x.Item1).Where(MatchesType).ToArray();
+            var restored=action.Selection.Where(MatchesType).ToArray();
             if(restored.Any(f=>!MatchesLabel(f.Label))) labelFilter.Clear();
             if(restored.Length>0) Rebind(0,restored);
+            else if(labelFilter.Count>0) Rebind(index,SelectedFrames());
             else UpdateBars();
             Note(last.Length==1?L.F("Метка восстановлена   ·   {0}",last[0].Item1.Name):L.F("Восстановлены метки у {0} файлов",last.Length));
         }
@@ -363,10 +392,14 @@ namespace RawDesk
         {
             if(current==null) return;
             var selection=SelectedFrames();
-            var changes=selection.Where(f=>f.Label!=label).Select(f=>Tuple.Create(f,f.Label)).ToArray();
+            IEnumerable<Frame> targets=selection;
+            if(!edit && State.MarkLinkedJpegs)
+                targets=selection.Union(selection.Where(f=>f.LinkedJpegs!=null).SelectMany(f=>f.LinkedJpegs));
+            var changes=targets.Where(f=>f.Label!=label).Select(f=>Tuple.Create(f,f.Label)).ToArray();
+            bool reveal=labelFilter.Count>0 && changes.Any(x=>MatchesType(x.Item1) && !MatchesLabel(x.Item2));
             if(changes.Length>0)
             {
-                history.Push(changes);
+                history.Push(new LabelEdit { Changes=changes,Selection=selection });
                 foreach(var item in changes) ChangeLabel(item.Item1,label);
             }
             if(fullscreen || selection.Length>1) Note(Frame.Names[label]+"   ·   "+(selection.Length>1?L.F("Выбрано {0}",selection.Length):current.Name));
@@ -374,8 +407,12 @@ namespace RawDesk
             {
                 Rebind(visible.IndexOf(selection[0]));
             }
-            else if(State.Advance && selection.Length==1 && index+1<visible.Count) Move(1);
-            else UpdateBars();
+            else
+            {
+                if(reveal) Rebind(index,selection);
+                if(State.Advance && selection.Length==1 && index+1<visible.Count) Move(1);
+                else if(!reveal) UpdateBars();
+            }
         }
         void Move(int d) { if(visible.Count!=0) Select(Math.Max(0,Math.Min(visible.Count-1,index+d))); }
         void UpdateBars()
@@ -406,6 +443,8 @@ namespace RawDesk
         static string EditorKeys { get { return L.T("Enter  Проявить      Shift+Enter  Предпросмотр      Пробел  Сравнить      C  Кадрировать"); } }
         void Mode(bool convert,bool restoring=false)
         {
+            deleteOnRelease=false;
+            if(correctionMenu!=null) correctionMenu.IsOpen=false;
             CloseCrop();
             bool changed=edit!=convert;
             edit=convert;
@@ -431,7 +470,7 @@ namespace RawDesk
             B("Convert").Background=!edit?Brushes.Transparent:Ink("#3C3E44");
             B("Cull").Foreground=edit?Muted:Gold;
             B("Convert").Foreground=!edit?Muted:Gold;
-            T("Keys").Text=edit?EditorKeys:L.T("← →  Кадры      6–9, 5  Метки      0  Снять      Del  В корзину      F1  Справка");
+            if(!edit) T("Keys").Text=L.T("← →  Кадры      6–9, 5  Метки      0  Снять      Del  В корзину      F1  Справка");
             if(!edit) CancelQueuedProof();
             UpdateBars();
             if(!restoring && edit && started && !cameraChecked && !busy) LoadCamera(true);

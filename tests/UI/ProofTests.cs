@@ -101,6 +101,22 @@ namespace RawDesk
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         }
         void Click(string name) { Click(shell.Q<Button>(name)); }
+        void Thumbnail(int index,bool developed,bool cropped=false)
+        {
+            // Embedded RAFs are tiny landscapes, camera previews are large portraits.
+            var strip=shell.Q<ListBox>("Strip");
+            TestSuite.Wait(delegate
+            {
+                var card=strip.ItemContainerGenerator.ContainerFromIndex(index) as ListBoxItem;
+                if(card==null || card.Template==null) return false;
+                var photo=card.Template.FindName("thumbnail",card) as Image;
+                var image=photo==null?null:photo.Source as BitmapSource;
+                if(image==null || !photo.IsVisible) return false;
+                if(!developed) return image.PixelWidth==(cropped?48:96) && image.PixelHeight==64;
+                return image.PixelHeight>=240 && image.PixelHeight<=768 &&
+                    Math.Abs(image.PixelWidth-image.PixelHeight*(cropped?1:2)/3.0)<2;
+            },"Expected "+(cropped?"cropped ":"")+(developed?"proof":"embedded")+" thumbnail "+index);
+        }
         void NoProof(int expected)
         {
             TestSuite.Wait(()=>connect.IsEnabled && Width==96,"Original preview missing");
@@ -164,7 +180,10 @@ namespace RawDesk
             Require(shell.ActiveCameraBank==1 && shell.Active.Red==1 && shell.Active!=workspace.Camera[0],
                 "Selecting C1 did not copy the camera recipe");
             Click("Proof"); Upload(1,1); Finish();
+            Thumbnail(0,true);
+            Thumbnail(1,false);
             Click("Next"); NoProof(1);
+            Thumbnail(0,true);
             Click("Prev"); Restored(1,false);
             var first=picture.Source;
             cameraList.SelectedIndex=2;
@@ -178,6 +197,7 @@ namespace RawDesk
             Click("Cull"); Click("Convert");
             Require(picture.Source==first,"Lost manual proof after mode switch");
             Click("ResetProof");
+            Thumbnail(0,false);
             Require(Width==96 && shell.Active.Red==2,"Reset changed the recipe or kept the proof");
             auto.IsChecked=true;
             Click("Next"); NoProof(1);
@@ -195,6 +215,7 @@ namespace RawDesk
             Require(workspace.AutoProof && opens==1,"Auto proof bypassed debounce");
             Upload(2,2); FinishWhileComparing();
             InfoPanelTests.CheckProof(shell);
+            Thumbnail(0,true);
             var second=picture.Source;
             TestSuite.Capture(shell,"proof");
 
@@ -230,6 +251,7 @@ namespace RawDesk
             auto.IsChecked=false;
             fast.IsChecked=true;
             Click("Next"); NoProof(5);
+            Thumbnail(1,false);
             Click("Prev"); NoProof(5); // Full resolution cannot satisfy a fast preview lookup.
             fast.IsChecked=false;
             Click(reset); NoProof(5);
@@ -290,8 +312,13 @@ namespace RawDesk
             TestSuite.Wait(()=>opens==13 && connect.IsEnabled && shell.Q<TextBlock>("Status").Text.Contains("USB disconnected"),
                 "Missing non-modal auto preview error");
             Require(picture.Source==last,"Failure discarded the prior proof");
+            var sync=(Button)LogicalTreeHelper.FindLogicalNode(editor,"SyncBalance");
+            Require(!sync.IsEnabled,"Lost connection left a trusted camera snapshot");
             disconnected=false;
             shell.SetPair(2,1); Upload(14,2); Finish();
+            Require(!sync.IsEnabled,"A successful proof alone verified the camera banks");
+            shell.AcceptCamera(camera); // Simulate fresh bank data from the reconnected body.
+            Require(sync.IsEnabled,"New bank snapshot did not restore sync");
             shell.SetPair(3,1); Upload(15,3);
             var retained=picture.Source;
             auto.IsChecked=false;
@@ -348,6 +375,7 @@ namespace RawDesk
             Require(picture.Source==manual && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
                 "Bank proof was lost during automatic refresh");
             Finish();
+            Thumbnail(1,true);
             TestSuite.Capture(shell,"fast-preview");
             var small=picture.Source;
             expectFast=false; fast.IsChecked=false;
@@ -388,6 +416,7 @@ namespace RawDesk
             NoProof(23); // Same recipe as the second RAF's last proof, but a different source file.
             bankCamera=null;
             Click("Proof"); Upload(24,9); Finish();
+            Thumbnail(0,true);
             Click("Next"); NoProof(24);
             Click("Prev"); Restored(24,true);
             Click("Next"); NoProof(24);
@@ -396,6 +425,7 @@ namespace RawDesk
                 .Single(grid=>grid.Children.OfType<TextBlock>().Any(label=>label.Text=="Экспозиция, EV"))
                 .Children.OfType<ComboBox>().Single();
             ev.SelectedIndex=9;
+            Thumbnail(0,false);
             shell.SelectCard(0,ModifierKeys.None);
             Require(shell.Active.Exposure==2 && shell.ActiveLocalPreset==preset && !shell.LocalPresetModified,
                 "Group EV did not reach the other RAF independently of its recipe");
@@ -413,14 +443,18 @@ namespace RawDesk
             Require(shell.Active.Exposure==2 && shell.State.AutoProof,"Incorrect saved EV or auto mode");
             shell.Q<CheckBox>("AutoProof").IsChecked=false;
             CropStore.Save(file.FilePath,new Crop { Left=.25,Width=.5 });
-            Reopen(roll,file.Name);
+            Reopen(roll,"DSCF0002.RAF");
+            Thumbnail(0,true,true); // Cold cache hit before selecting the edited photo, without USB.
+            Click("Prev");
             TestSuite.Wait(()=>Width==1040,"Saved crop not applied to the cached preview after restart");
+            Thumbnail(0,true,true);
             TestSuite.Pump(450);
             Require(opens==25 && shell.Q<TextBlock>("HistogramSource").Text=="Предпросмотр",
                 "Restoring a cropped proof opened USB or lost the histogram");
             File.WriteAllText(path,"invalid cache");
             Reopen(roll,file.Name);
             TestSuite.Wait(()=>Width==48,"Corrupt cached preview did not fall back to the embedded image");
+            Thumbnail(0,false,true);
             TestSuite.Pump(450);
             Require(opens==25 && shell.Active.Exposure==2 && !shell.Q<Button>("ResetProof").IsVisible,
                 "Invalid cached JPEG disturbed manual mode or the saved correction");
@@ -428,8 +462,10 @@ namespace RawDesk
             shell.Q<CheckBox>("AutoProof").IsChecked=true;
             Upload(26,9); resume.Set();
             TestSuite.Wait(()=>connect.IsEnabled && Width==1040,"Could not rebuild a damaged preview");
+            Thumbnail(0,true,true);
             Require(File.ReadAllBytes(path).SequenceEqual(reduced),"Corrupt JPEG still in cache");
             Click("ResetProof");
+            Thumbnail(0,false,true);
             Require(!File.Exists(path) && File.Exists(file.FilePath) && File.Exists(CropStore.PathFor(file.FilePath)),
                 "Reset removed the RAF or its crop, or retained its proof");
             shell.Q<CheckBox>("AutoProof").IsChecked=false;

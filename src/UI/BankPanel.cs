@@ -12,7 +12,8 @@ namespace RawDesk
     {
         enum WriteSource { Library, Frame }
         bool cameraChecked, synced, selectingBank;
-        // A refresh invalidates the live scan, even if the visible pair still matches.
+        // State.CameraMatrices also contains offline copies. Only this connection's
+        // verified banks can skip the full scan while the camera is connected.
         readonly bool[] scanned=new bool[7];
         Action pendingBank;
         ComboBox cameraList;
@@ -30,7 +31,7 @@ namespace RawDesk
             refreshBanks.FontSize=16;refreshBanks.Padding=new Thickness(8,1,8,2);refreshBanks.Margin=new Thickness(5,0,0,0);
             Dock(row,refreshBanks,System.Windows.Controls.Dock.Right);
             cameraList=Combo(); cameraList.Name="CameraList"; row.Children.Add(cameraList);
-            cameraList.ToolTip=L.T("Применить банк со всеми 14 парами ББ. При чтении камера временно переключит режимы ББ. Не отсоединяйте USB.");
+            cameraList.ToolTip=L.T("При первом выборе банка программа временно переключает режимы ББ и запоминает все 14 пар до отключения камеры. Во время чтения не отсоединяйте USB.");
             cameraList.SelectionChanged+=delegate
             {
                 if(!selectingBank && cameraList.SelectedIndex>=0) ApplyCameraBank(cameraList.SelectedIndex);
@@ -85,10 +86,11 @@ namespace RawDesk
                 bool keep=quick && sameBody && State.CameraMatrices[i] && MatrixSync.MatchesQuick(State.Camera[i],values[i]);
                 next[i]=keep?State.Camera[i]:values[i].Copy();
                 State.CameraMatrices[i]=!quick || keep;
-                scanned[i]=!quick;
+                scanned[i]=!quick || (keep && trackingCamera && synced && scanned[i]);
             }
             State.Camera=next;
             State.CameraSource=source;
+            refreshBeforeBank=false;
             synced=true;
             RefreshCamera(); Titles(); Dirty();
         }
@@ -101,8 +103,8 @@ namespace RawDesk
 
         void CacheQuickWrite(int index,Recipe saved)
         {
-            // A one-pair write leaves the other thirteen modes alone. Keep any
-            // known values for offline use, then recheck on the next USB selection.
+            // The camera verified the new active pair and left the other thirteen
+            // alone. Preserve the existing scan's trust, never promote an offline copy.
             var result=saved.Copy();
             if(State.CameraMatrices[index])
             {
@@ -114,7 +116,6 @@ namespace RawDesk
                 result.HiddenKelvin=false;
             }
             State.Camera[index]=result;
-            scanned[index]=false;
         }
 
         async void LoadCamera(bool silent)
@@ -125,6 +126,7 @@ namespace RawDesk
         {
             if(busy) return false;
             cameraChecked=true;
+            int session=connectionChange;
             Busy(true,false); Activity(L.T("Чтение C1–C7 с камеры…"));
             try
             {
@@ -132,13 +134,15 @@ namespace RawDesk
                 {
                     using(var c=OpenCamera(automatic:silent)) return CameraBanks.ReadAll(c);
                 });
+                if(session!=connectionChange) return false;
                 AcceptCamera(values,quick:true);
                 return true;
             }
             catch(OperationCanceledException) { SetUsbModel(null); }
             catch(Exception e)
             {
-                synced=false; RefreshCamera(); SetUsbModel(null);
+                if(session!=connectionChange) return false;
+                CameraUnavailable();
                 if(silent) Note(L.T("Не удалось прочитать C1–C7. Нажмите «Проверить USB» для подробностей."));
                 else Error(e.Message);
             }
@@ -152,7 +156,7 @@ namespace RawDesk
             // Freeze the selection before waiting for a preview or a full USB read.
             if(others==null) others=OtherSelectedRafs();
             pendingBank=null;
-            if(!synced || scanned[n])
+            if(!refreshBeforeBank && (!synced || scanned[n]))
             {
                 if(State.CameraMatrices[n]) ApplyRecipe(State.Camera[n],n+1,others);
                 else
@@ -177,6 +181,18 @@ namespace RawDesk
                 };
                 return;
             }
+            if(refreshBeforeBank)
+            {
+                string previous=State.CameraSource;
+                if(!await ReadCamera(silent:false) || !EditingFrame || current!=frame ||
+                    request!=revision || preset!=framePresetId) { Titles(); return; }
+                if(previous!=State.CameraSource)
+                {
+                    Note(L.T("Подключена другая камера. Выберите банк из обновлённого списка."));
+                    return;
+                }
+            }
+            int session=connectionChange;
             var expected=MatrixSync.ActiveOnly(State.Camera[n]);
             Busy(true,false);
             Activity(L.F("Чтение 14 пар ББ из C{0}… Не отсоединяйте USB.",n+1));
@@ -187,6 +203,7 @@ namespace RawDesk
                     // This explicit selection temporarily changes the bank's WB selector.
                     using(var c=OpenCamera(writingBank:true)) return CameraBanks.ReadMatrix(c,n+1,expected);
                 });
+                if(session!=connectionChange) return;
                 CacheFullBank(n,full);
                 Dirty();
                 if(!stop && EditingFrame && current==frame && request==revision && preset==framePresetId)
@@ -195,9 +212,8 @@ namespace RawDesk
             catch(OperationCanceledException) { SetUsbModel(null); }
             catch(Exception e)
             {
-                synced=false;
-                SetUsbModel(null);
-                RefreshCamera();
+                if(session!=connectionChange) return;
+                CameraUnavailable();
                 Error(L.F("Не удалось применить C{0}. Настройки кадра не изменились. Обновите банки кнопкой ↻.\n{1}",n+1,e.Message));
             }
             finally { Busy(false,false); Titles(); }
@@ -281,6 +297,7 @@ namespace RawDesk
                 if(!await ReadCamera(silent:false)) return;
                 if(origin==WriteSource.Frame && (current!=frame || !EditingFrame)) return;
             }
+            int session=connectionChange;
             var p=new StackPanel{Margin=new Thickness(20)};
             var w=Dialog(L.T("Запись настроек в камеру"),p,464);
             w.Name="WriteBank";
@@ -342,7 +359,7 @@ namespace RawDesk
                 changed();
             };
             changed();
-            if(w.ShowDialog()!=true) return;
+            if(w.ShowDialog()!=true || session!=connectionChange || !synced) return;
             int n=slot.SelectedIndex;
             draft.Name=name.Text.Trim();
             if(full.IsChecked==true)
@@ -360,12 +377,13 @@ namespace RawDesk
                 {
                     using(var c=OpenCamera(writingBank:true)) return CameraBanks.Save(c,n+1,draft,MatrixSync.ActiveOnly(previous));
                 });
+                if(session!=connectionChange) return;
                 CacheQuickWrite(n,savedBank);
                 RefreshCamera(); Titles(); Dirty();
                 if(Flush()) Note(L.F("Камера подтвердила C{0}   ·   {1}",n+1,savedBank.Name));
             }
             catch(OperationCanceledException) { SetUsbModel(null); }
-            catch(Exception e) { synced=false;RefreshCamera();SetUsbModel(null);Error(L.F("{0}\nПеред следующей записью обновите банки кнопкой ↻.",e.Message)); }
+            catch(Exception e) { if(session==connectionChange) CameraUnavailable(); Error(L.F("{0}\nПеред следующей записью обновите банки кнопкой ↻.",e.Message)); }
             finally { Busy(false,false); }
         }
     }

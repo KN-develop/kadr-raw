@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
+using System.Windows.Threading;
 
 namespace RawDesk
 {
@@ -12,6 +16,7 @@ namespace RawDesk
     {
         static string RollTrash { get { return L.T("Корзина Kadr RAW"); } }
         bool deleting;
+        internal bool Deleting { get { return deleting; } }
 
         void SetSkipDeleteConfirmation(bool skip)
         {
@@ -39,11 +44,11 @@ namespace RawDesk
                 panel.Children.Add(wait);
             }
             panel.Children.Add(SeparatorLine());
-            panel.Children.Add(Text(L.T("Отбор"),17));
+            panel.Children.Add(Text(L.T("Удаление фотографий"),17));
             var confirm=new CheckBox { Name="ConfirmDeletion", Content=L.T("Подтверждать удаление фотографий"),
                 IsChecked=!State.SkipDeleteConfirmation, Margin=new Thickness(0,14,0,6) };
             panel.Children.Add(confirm);
-            var hint=Text(L.T("Без подтверждения клавиша Delete и кнопка удаления сразу перемещают все выделенные файлы в корзину."),13,Muted);
+            var hint=Text(L.T("Без подтверждения файлы сразу перемещаются в корзину. В «Конвертации» можно удалить только JPEG."),13,Muted);
             hint.TextWrapping=TextWrapping.Wrap; panel.Children.Add(hint);
             panel.Children.Add(SeparatorLine());
             panel.Children.Add(Text(L.T("Кэш превью"),17));
@@ -147,21 +152,69 @@ namespace RawDesk
             return Path.GetFileName(path);
         }
 
-        void RemoveFromRoll(HashSet<Frame> removed,int first)
+        void RemoveFromRoll(HashSet<Frame> removed,int first,Frame[] retain)
         {
-            proofCache.Forget(removed);
-            foreach(var file in removed)
+            // Capture the displayed JPEG's source before rebuilding the pairs.
+            // Deleting another card from its context menu should not move focus.
+            var source=edit && removed.Contains(current)?SourceFor(current):null;
+            if(source!=null && frames.Contains(source))
             {
-                Totals(file)[file.Label]--;
-                marks.Remove(file.Name);
+                if(!MatchesType(source)) rawFilter=null;
+                if(!MatchesLabel(source.Label)) labelFilter.Clear();
+                retain=new[]{source};
             }
             foreach(var key in originByJpeg.Where(p=>removed.Contains(p.Key) || removed.Contains(p.Value)).Select(p=>p.Key).ToArray())
                 originByJpeg.Remove(key);
             ForgetHistory(removed);
-            frames=Frame.Ordered(frames.Where(f=>!removed.Contains(f)),originByJpeg).ToList();
-            Rebind(first);
-            if(visible.Count==0) State.LastFile="";
+            frames=Frame.Ordered(frames,originByJpeg).ToList();
+            Rebind(first,retain);
+            if(visible.Count==0 || (current==null && removed.Any(f=>f.Name==State.LastFile))) State.LastFile="";
             Dirty(true);
+        }
+
+        void RemoveCard(Frame file)
+        {
+            // Removing through WPF's view updates the bound list and its recycled
+            // containers in place. Rebuild pairing and select a neighbour only once.
+            int position=visible.IndexOf(file);
+            binding=true;
+            try { ((IEditableCollectionView)strip.Items).RemoveAt(position); }
+            finally { binding=false; }
+            if(visible!=frames) frames.Remove(file);
+            Totals(file)[file.Label]--;
+            marks.Remove(file.Name);
+            if(position<index) index--;
+            else if(position==index) index=-1;
+            T("Counter").Text=(index<0?"—":(index+1).ToString())+" / "+visible.Count;
+            UpdateFilters();
+        }
+
+        void DeleteProgress(Frame[] files,int processed)
+        {
+            Q<ProgressBar>("OperationProgress").Value=processed;
+            string progress=L.F("Перемещение в корзину  ·  {0} из {1}",processed,files.Length);
+            T("Activity").Text=progress;
+            T("Status").Text=processed<files.Length?progress+"    ·    "+files[processed].Name:progress;
+            if(processed<files.Length && !fullscreen) strip.ScrollIntoView(files[processed]);
+            int count=strip.SelectedItems.Count;
+            string selection=L.F("Выбрано {0}",count);
+            B("SelectionSummary").Content=B("FullscreenSelection").Content=selection;
+            T("DeleteCaption").Text=L.T("Удалить в корзину")+" ("+count+")";
+        }
+
+        // Shell file operations require STA. A single worker owns all native
+        // calls in a batch, leaving the dispatcher free to paint and accept Stop.
+        static Task RunDeletion(Action move)
+        {
+            var finished=new TaskCompletionSource<bool>();
+            var worker=new Thread(delegate()
+            {
+                try { move(); finished.SetResult(true); }
+                catch(Exception e) { finished.SetException(e); }
+            }) { IsBackground=true };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
+            return finished.Task;
         }
 
         void ShowDeleteErrors(string summary,List<string> errors)
@@ -181,27 +234,49 @@ namespace RawDesk
             dialog.ShowDialog();
         }
 
+        bool CanDeletePhotos { get { return !busy && !deleting && !readingFolder && !Cropping && !PastingAdjustments; } }
+
+        Frame[] DeleteTargets(Frame[] selection)
+        {
+            return edit?selection.Where(f=>f.IsJpeg).ToArray():selection;
+        }
+
         void DeletePhoto()
         {
-            if(edit || busy || deleting || current==null) return;
-            var files=SelectedFrames();
-            if(files.Length==0) return;
+            DeletePhotos(DeleteTargets(SelectedFrames()));
+        }
+
+        async void DeletePhotos(Frame[] files)
+        {
+            if(!CanDeletePhotos || files.Length==0 || (edit && files.Any(f=>!f.IsJpeg))) return;
+            bool develop=edit;
+            var selection=SelectedFrames();
             int first=visible.IndexOf(files[0]);
-            if(first<0 || !ConfirmDelete(files) || edit || busy || !files.SequenceEqual(SelectedFrames())) return;
-            var roll=frames;
+            if(first<0 || !ConfirmDelete(files) || edit!=develop || !CanDeletePhotos ||
+                !selection.SequenceEqual(SelectedFrames()) || !visible.Contains(files[0])) return;
+            // Preserve a selected RAF in Develop and the existing selection when
+            // the context menu targets a card outside it.
+            var retain=selection.Except(files).ToArray();
+            bool batch=files.Length>1;
             var removed=new HashSet<Frame>();
             var errors=new List<string>();
             int localCount=0;
             string localName=null;
-            var owner=new WindowInteropHelper(Win).Handle;
-            deleting=true;
-            try
+            var owner=batch?IntPtr.Zero:new WindowInteropHelper(Win).Handle;
+            var ui=Win.Dispatcher;
+            Action move=delegate
             {
-                foreach(var file in files)
+                for(int i=0;i<files.Length;i++)
                 {
-                    if(frames!=roll || edit || busy) break;
+                    if(batch && stop) break;
+                    var file=files[i];
                     try
                     {
+                        // A queued file may have been replaced while earlier moves ran.
+                        var info=new FileInfo(file.FilePath);
+                        if(!info.Exists || (file.WriteUtcTicks!=0 &&
+                            (info.Length!=file.Length || info.LastWriteTimeUtc.Ticks!=file.WriteUtcTicks)))
+                            throw new IOException(L.F("Файл изменился или недоступен. Откройте папку заново.   ·   {0}",file.Name));
                         try { if(!recycleFile(file.FilePath,owner)) break; }
                         catch(NotSupportedException)
                         {
@@ -211,16 +286,62 @@ namespace RawDesk
                         removed.Add(file);
                     }
                     catch(Exception e) { errors.Add(file.Name+"  ·  "+e.Message); }
+                    if(batch)
+                    {
+                        // Publish the result before moving the next file. Background
+                        // priority lets pending input and layout work run first.
+                        ui.Invoke(DispatcherPriority.Background,new Action(delegate
+                        {
+                            if(removed.Contains(file)) RemoveCard(file);
+                            DeleteProgress(files,i+1);
+                        }));
+                    }
+                }
+                if(removed.Count>0) proofCache.Forget(removed);
+            };
+
+            var bar=Q<ProgressBar>("OperationProgress");
+            deleting=true;
+            try
+            {
+                if(batch)
+                {
+                    bar.IsIndeterminate=false; bar.Maximum=files.Length;
+                    Show("DeleteShield",true); Show("StatusBar",true);
+                    Busy(true,true);
+                    DeleteProgress(files,0);
+                    await RunDeletion(move);
+                }
+                else
+                {
+                    move();
+                    if(removed.Count!=0) RemoveCard(files[0]);
                 }
             }
-            finally { deleting=false; }
-            if(removed.Count>0 && frames==roll) RemoveFromRoll(removed,first);
+            catch(Exception e) { errors.Add(e.Message); }
+            finally
+            {
+                deleting=false;
+                if(batch)
+                {
+                    Show("DeleteShield",false); Show("StatusBar",!fullscreen);
+                    bar.Value=0; bar.IsIndeterminate=true;
+                    Busy(false,false);
+                }
+            }
+            if(removed.Count>0) RemoveFromRoll(removed,selection.Length==0?-1:first,retain);
             string message=L.F("Перемещено в корзину  ·  {0} из {1}",removed.Count,files.Length);
             if(localCount>0) message+="     «"+RollTrash+"»  ·  "+localCount;
-            if(errors.Count>0) { ShowDeleteErrors(message,errors); return; }
+            if(errors.Count>0)
+            {
+                if(!batch) { ShowDeleteErrors(message,errors); return; }
+                message+="    ·    "+L.T("Не удалось переместить  ·  ")+errors.Count;
+                T("Status").Text=message;
+                T("Status").ToolTip=string.Join("\n",errors);
+            }
             if(files.Length==1 && removed.Count==1)
                 message=localCount==0?L.F("В корзине Windows   ·   {0}",files[0].Name):L.F("Перемещено в «{0}»   ·   {1}",RollTrash,localName);
-            if(removed.Count>0) Note(message);
+            if(removed.Count>0 || batch) Note(message);
         }
     }
 }

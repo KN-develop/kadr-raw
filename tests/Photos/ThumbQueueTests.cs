@@ -10,8 +10,56 @@ namespace RawDesk
     internal static class ThumbQueueTests
     {
         static void Check(bool ok,string detail) { if(!ok) throw new Exception("Thumbnails: "+detail); }
+        static void CroppedRaf()
+        {
+            string prior=Store.Root;
+            string root=Directory.CreateDirectory(Path.Combine("build","thumb-"+Guid.NewGuid().ToString("N"))).FullName;
+            Store.Root=root;
+            try
+            {
+                string path=Path.Combine(root,"Test.RAF");
+                File.WriteAllBytes(path,PreviewTests.Raf(PreviewTests.Jpeg(6,1536,1024)));
+                // EXIF rotation, another quarter turn and a flip put the brightest quadrant at top right.
+                CropStore.Save(path,new Crop { Turns=1,FlipX=true,Left=.625,Top=.125,Width=.25,Height=.25,Angle=5 });
+                var queue=new ThumbQueue(Dispatcher.CurrentDispatcher);
+                var frame=new Frame { FilePath=path,Queue=queue };
+                int updates=0;
+                frame.PropertyChanged+=delegate
+                {
+                    // Simulate the visible card asking for its source on invalidation.
+                    if(frame.ThumbEdge==0) queue.Ask(frame);
+                    else updates++;
+                };
+                queue.Ask(frame);
+                TestSuite.Wait(()=>updates==1,"Saved crop before the RAF is selected");
+                Check(frame.Small!=null && frame.Small.PixelWidth==240 && frame.Small.PixelHeight==160,
+                    "Tight crop lost resolution or orientation");
+                var pixel=new byte[3];
+                frame.Small.CopyPixels(new System.Windows.Int32Rect(120,80,1,1),pixel,3,0);
+                Check(Math.Abs(pixel[0]-230)<8,"Wrong crop region after rotation and flip");
+                queue.Edge=384;
+                queue.Ask(frame);
+                TestSuite.Wait(()=>updates==2,"Resize cropped thumbnail");
+                Check(frame.Small.PixelWidth==384 && frame.Small.PixelHeight==256,"Crop blocked a resolution upgrade");
+
+                queue.Edge=512;
+                queue.Ask(frame);
+                CropStore.Save(path,new Crop());
+                queue.Invalidate(frame);
+                TestSuite.Wait(()=>updates>=3,"Reset while resizing");
+                Check(updates==3 && frame.Small.PixelHeight==512 && frame.Small.PixelWidth<512,
+                    "Superseded thumbnail published after reset");
+                File.WriteAllText(CropStore.PathFor(path),"<broken");
+                queue.Invalidate(frame);
+                TestSuite.Wait(()=>updates==4,"Damaged crop fallback");
+                Check(!frame.Error && frame.Small.PixelHeight==512,"Damaged crop hid a readable RAF");
+            }
+            finally { Store.Root=prior; Directory.Delete(root,true); }
+        }
+
         internal static void Run()
         {
+            CroppedRaf();
             string path=Path.Combine("build","thumb-"+Guid.NewGuid().ToString("N")+".jpg");
             try
             {

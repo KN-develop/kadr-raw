@@ -178,6 +178,29 @@ namespace RawDesk
             full.Pair(2).R=0; pasted.Pair(4).B=0; pasted.Pair(0x8007).R=9;
             Check(preset.Pair(2).R==7 && destination.Blue==8 && source.Red==0 && original.Red==0,
                 "pasted settings share shifts with another recipe");
+
+            var incoming=new FrameEdits.Snapshot { Settings=preset, PresetId="source" };
+            var existing=new FrameEdits.Snapshot { Settings=destination, PresetId="destination" };
+            preset.Film=16; preset.Exposure=-2; preset.WB=2; preset.Kelvin=6400;
+            preset.DynamicRange=200; preset.WideDR=0;
+            var film=CorrectionPaste.Merge(incoming,existing,null,PasteFields.Film);
+            var expected=destination.Copy();
+            expected.Film=16;
+            Check(film.PresetId=="destination" && Store.Encode(film.Settings)==Store.Encode(expected),
+                "Film-only paste changed unrelated fields or replaced the destination recipe link");
+            var balance=CorrectionPaste.Merge(incoming,null,destination,PasteFields.WhiteBalance|PasteFields.DynamicRange);
+            Check(balance.Settings.Film==11 && balance.Settings.Exposure==2 && balance.Settings.WB==2 &&
+                balance.Settings.Kelvin==6400 && balance.Settings.Pair(8).R==7 && balance.Settings.DynamicRange==200 &&
+                balance.Settings.WideDR==0 && balance.Original==destination,"Partial WB and DR lost related parameters");
+            balance.Settings.Pair(8).R=1;
+            Check(preset.Pair(8).R==7 && destination.Film==11,"Partial paste mutated its inputs");
+            var noEv=CorrectionPaste.Merge(incoming,existing,null,PasteFields.Correction & ~PasteFields.Exposure);
+            Check(noEv.Settings.Exposure==2 && noEv.PresetId=="source" && noEv.Settings.SameAdjustments(preset),
+                "Excluding EV severed a full recipe link");
+            var relative=CorrectionPaste.Merge(new FrameEdits.Snapshot { Settings=source,Original=original },
+                existing,destination,PasteFields.WhiteBalance|PasteFields.Exposure);
+            Check(relative.Settings.Kelvin==5400 && relative.Settings.WB==0x8007 && relative.Settings.Exposure==0 &&
+                relative.Settings.Film==11 && relative.Settings.Pair(4).R==-6,"Partial manual paste overwrote the target baseline");
         }
 
         private static void PresetFolders()

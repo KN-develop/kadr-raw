@@ -124,16 +124,7 @@ namespace RawDesk
             finally
             {
                 Store.Root=prior;
-                // Windows may briefly report a pending file deletion as a non-empty directory.
-                for(int attempt=0;;attempt++)
-                {
-                    try { Directory.Delete(root,true); break; }
-                    catch(IOException e)
-                    {
-                        if((e.HResult & 0xffff)!=145 || attempt>=5) throw;
-                        System.Threading.Thread.Sleep(60);
-                    }
-                }
+                TestSuite.DeleteTestDirectory(root);
             }
         }
     }

@@ -390,12 +390,17 @@ namespace RawDesk
             }
         }
 
+        internal static bool IsFuji(string id)
+        {
+            return id.IndexOf("usb#vid_04cb&pid_",StringComparison.OrdinalIgnoreCase)>=0;
+        }
+
         internal static string SingleFuji(IEnumerable<string> ids)
         {
             string candidate = null;
             foreach (string id in ids)
             {
-                if (id.IndexOf("usb#vid_04cb&pid_", StringComparison.OrdinalIgnoreCase) < 0) continue;
+                if (!IsFuji(id)) continue;
                 if (candidate != null) throw new IOException(L.T("Подключите только одну камеру FUJIFILM."));
                 candidate = id;
             }

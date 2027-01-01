@@ -37,10 +37,20 @@ namespace RawDesk
         internal Snapshot Read(Frame frame)
         {
             Snapshot saved;
-            if(pending.TryGetValue(frame,out saved)) return saved;
+            return TryPending(frame,out saved)?saved:ReadSaved(frame);
+        }
+
+        // Snapshot pending changes on the UI thread before a thumbnail worker reads the disk.
+        internal bool TryPending(Frame frame,out Snapshot saved)
+        {
+            return pending.TryGetValue(frame,out saved);
+        }
+
+        internal static Snapshot ReadSaved(Frame frame)
+        {
             string path=PathFor(frame);
             if(!File.Exists(path)) return null;
-            saved=Store.Read<Snapshot>(path);
+            var saved=Store.Read<Snapshot>(path);
             if(saved.Version!=1 || saved.Settings==null || saved.CameraBank<0 || saved.CameraBank>7 ||
                 saved.PreviousBank<0 || saved.PreviousBank>7 || (saved.CameraBank!=0 && saved.PreviousBank!=0) ||
                 (saved.PresetId!=null && saved.BankOrigin!=0))
@@ -70,6 +80,7 @@ namespace RawDesk
             int linked=LinkedBank(settings,bankOrigin,camera);
             pending[frame]=new Snapshot { Version=1, Settings=settings.Copy(), Original=original,
                 CameraBank=linked, PreviousBank=linked==0?bankOrigin:0, PresetId=presetId };
+            if(frame.Queue!=null && frame.ActiveProof==null) frame.Queue.Invalidate(frame);
         }
 
         internal void Reset(Frame frame) { pending[frame]=null; }

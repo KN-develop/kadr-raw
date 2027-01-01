@@ -119,7 +119,7 @@ namespace RawDesk
             {
                 if(shell!=null && shell.Win.IsVisible) shell.Win.Close();
                 Store.Root=prior;
-                Directory.Delete(root,true);
+                TestSuite.DeleteTestDirectory(root);
             }
         }
     }

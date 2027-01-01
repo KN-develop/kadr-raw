@@ -9,40 +9,92 @@ namespace RawDesk
         // The app opens a new WPD session for every operation, including auto proof.
         // Keep consent in this window only, and never transfer it to another body.
         string approvedCamera, declinedCamera, usbModel;
+        string connectedDevice;
+        bool trackingCamera=true, refreshBeforeBank;
+        int connectionChange;
+
+        void InvalidateBankScans()
+        {
+            Array.Clear(scanned,0,scanned.Length);
+            pendingBank=null;
+            if(synced) { synced=false; RefreshCamera(); }
+        }
+
+        // Keep the last complete copies for offline use, but never trust them
+        // as a live scan after a disconnect, even if the device ID repeats.
+        void CameraUnavailable()
+        {
+            connectionChange++;
+            connectedDevice=null;
+            refreshBeforeBank=false;
+            InvalidateBankScans();
+            SetUsbModel(null);
+        }
+
+        internal void CameraDeviceChanged(string deviceId,bool present)
+        {
+            if(!Win.IsVisible) return;
+            if(present)
+            {
+                if(connectedDevice!=null) return;
+                connectedDevice=deviceId;
+                cameraChecked=false;
+                // Defer all USB access until an explicit selection or a normal refresh.
+                refreshBeforeBank=State.Camera!=null;
+            }
+            else if(string.Equals(connectedDevice,deviceId,StringComparison.OrdinalIgnoreCase))
+            {
+                approvedCamera=null;
+                CameraUnavailable();
+            }
+        }
 
         IPtp OpenCamera(bool automatic=false, bool writingBank=false)
         {
-            var camera=openCamera();
+            IPtp camera;
+            try { camera=openCamera(); }
+            catch
+            {
+                // Discovery can fail before Windows delivers a removal notification.
+                // An ordinary Dispose after a successful operation never comes here.
+                Win.Dispatcher.Invoke(InvalidateBankScans);
+                throw;
+            }
             try
             {
                 string model=camera.Model ?? "";
-                string key=CameraModel.Key(model)+"|"+camera.DeviceId;
-                bool allowed=Win.Dispatcher.Invoke(()=>AllowCamera(key,model,automatic,writingBank));
+                string id=camera.DeviceId;
+                bool allowed=Win.Dispatcher.Invoke(()=>AllowCamera(id,model,automatic,writingBank));
                 if(!allowed) throw new OperationCanceledException();
                 return camera;
             }
             catch { camera.Dispose(); throw; }
         }
 
-        bool AllowCamera(string key,string model,bool automatic,bool writingBank)
+        bool AllowCamera(string deviceId,string model,bool automatic,bool writingBank)
         {
-            if(approvedCamera!=key)
+            string key=CameraModel.Key(model)+"|"+deviceId;
+            connectedDevice=deviceId;
+            if(!string.Equals(approvedCamera,key,StringComparison.OrdinalIgnoreCase))
             {
                 approvedCamera=null;
-                if(synced) { synced=false; RefreshCamera(); }
+                InvalidateBankScans();
                 if(!CameraModel.IsTested(model))
                 {
                     if(automatic && declinedCamera==key) return false;
+                    int session=connectionChange;
                     if(!ConfirmCamera(model))
                     {
                         declinedCamera=key;
                         Note(L.T("Подключение к камере отменено."));
                         return false;
                     }
+                    if(session!=connectionChange) return false;
                 }
                 approvedCamera=key;
                 declinedCamera=null;
             }
+            if(!synced && State.CameraSource!=null) refreshBeforeBank=true;
             // A bank selected before a camera swap belongs to the previous device.
             if(writingBank && !synced)
                 throw new InvalidOperationException(L.T("Подключена другая камера. Запись отменена."));

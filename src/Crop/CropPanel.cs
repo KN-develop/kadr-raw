@@ -109,9 +109,16 @@ namespace RawDesk
             var next=draft.Copy();
             try { CropStore.Save(current.FilePath,next); }
             catch(Exception e) { Error(L.T("Не удалось сохранить кадрирование. ")+e.Message); return; }
-            local.Crop=next;
-            ClearCropCache(); CloseCrop(); Zoom(0);
+            CloseCrop();
+            ShowSavedCrop(current,next);
             Note(next.IsEmpty?L.T("Кадрирование сброшено"):L.T("Кадрирование сохранено   ·   ")+current.Name);
+        }
+        void ShowSavedCrop(Frame frame,Crop crop)
+        {
+            cache.SetCrop(frame,crop);
+            frame.Queue.Invalidate(frame);
+            if(frame!=current) return;
+            ClearCropCache(); UpdateCropButton(); Zoom(0);
         }
         void SetStraighten(bool enabled)
         {

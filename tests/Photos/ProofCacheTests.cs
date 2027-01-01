@@ -73,7 +73,7 @@ namespace RawDesk
                     && File.Exists(file) && File.Exists(other),"clear touched unrelated files");
                 Console.WriteLine("Proof cache OK: file identity, settings, quality, replacement, LRU limit, reset and clear.");
             }
-            finally { root.Delete(true); }
+            finally { TestSuite.DeleteTestDirectory(root.FullName); }
         }
     }
 }

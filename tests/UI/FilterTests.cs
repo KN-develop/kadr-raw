@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace RawDesk
 {
@@ -33,6 +34,59 @@ namespace RawDesk
         {
             var actual=list.Items.Cast<Frame>().Select(f=>f.Name).ToArray();
             Check(actual.SequenceEqual(names),"Expected "+string.Join(",",names)+" but saw "+string.Join(",",actual));
+        }
+        static void LinkedLabels(Shell shell,ListBox list,string root)
+        {
+            string roll=Directory.CreateDirectory(Path.Combine(root,"linked")).FullName;
+            string[] names={"DSCF3953.raf","DSCF3953.jpg","DSCF3953_1.JPG","DSCF3953_2.jpeg","Next.NEF","Next.JPG"};
+            var jpeg=PreviewTests.Jpeg(1);
+            foreach(var name in names) File.WriteAllBytes(Path.Combine(roll,name),
+                name==names[0]?PreviewTests.Raf(jpeg):name==names[4]?RawPreviewTests.Sample(".NEF"):jpeg);
+            shell.OpenFolder(roll,names[0]);
+            TestSuite.Wait(()=>shell.State.LastFile==names[0] && list.Items.Count==names.Length,"Linked label roll");
+            Visible(list,names);
+            var files=list.Items.Cast<Frame>().ToArray();
+            var linked=shell.Q<CheckBox>("MarkLinkedJpegs");
+            Check(linked.IsVisible && linked.IsChecked==false,"Linked labels should be opt-in");
+            shell.Mark(1);
+            list.SelectedIndex=1; shell.Mark(2);
+            list.SelectedIndex=0;
+            Press(shell,"FilterLabel1"); Visible(list,names[0]);
+            linked.IsChecked=true; linked.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+            shell.Mark(1); // The RAW already has this label. Reveal the previously hidden JPEGs.
+            Visible(list,names.Take(4).ToArray());
+            Check(Count(shell,"FilterJpeg")=="3" && shell.SelectedFrames().Single()==files[0],
+                "Label filter or selection did not update after labeling companions");
+            shell.Undo(); Visible(list,names[0]);
+            Check(files[1].Label==2 && files[2].Label==0 && files[3].Label==0,
+                "Undo did not restore individual JPEG labels");
+            Press(shell,"FilterAll");
+            list.SelectedIndex=1; shell.Mark(4);
+            Check(files[0].Label==1 && files[2].Label==0,"A JPEG changed its source or sibling");
+            list.SelectedIndex=0;
+            shell.State.Advance=true; shell.Mark(3); shell.State.Advance=false;
+            Check(list.SelectedIndex==1 && files.Take(4).All(f=>f.Label==3),"Linked labels broke auto-advance");
+            shell.Undo();
+            Check(shell.SelectedFrames().Single()==files[0] && files[1].Label==4,"Undo selected linked JPEGs");
+            Press(shell,"FilterRaf");
+            Press(shell,"SelectAll"); shell.Mark(5);
+            Check(files.All(f=>f.Label==5) && Count(shell,"FilterLabel5")=="2","Hidden JPEGs or non-RAF links skipped");
+            Press(shell,"FilterAll");
+            shell.SelectCard(0,ModifierKeys.None); shell.SelectCard(1,ModifierKeys.Control);
+            shell.Mark(0);
+            Check(files.Take(4).All(f=>f.Label==0) && Count(shell,"FilterLabel0")=="4" &&
+                shell.SelectedFrames().Length==2,"Clear label counted a selected JPEG twice");
+            shell.Undo();
+            Check(files.All(f=>f.Label==5) && shell.SelectedFrames().Length==2,"Mixed selection undo");
+            Press(shell,"Convert");
+            Check(!linked.IsVisible,"Cull option shown in Develop");
+            shell.SelectCard(0,ModifierKeys.None); shell.Mark(2);
+            Check(files[0].Label==2 && files[1].Label==5,"Linked labels affected Develop");
+            Press(shell,"Cull");
+            shell.OpenFolder(roll,names[1]);
+            TestSuite.Wait(()=>shell.State.LastFile==names[1] && list.Items[0]!=files[0],"Reopen labeled roll");
+            Check(Store.LoadWorkspace().MarkLinkedJpegs && list.Items.Cast<Frame>().Skip(1).All(f=>f.Label==5),
+                "Labels or linked option were not saved");
         }
         static void MixedRoll(Shell shell,ListBox list,string root)
         {
@@ -154,12 +208,13 @@ namespace RawDesk
                 Check(Count(shell,"FilterLabel0")=="0" && Count(shell,"FilterJpeg")=="1","Counts after relabelling");
                 Press(shell,"Start"); Visible(list,names);
                 MixedRoll(shell,list,root);
-                Console.WriteLine("Filters OK: multiple labels, mixed RAW/JPEG, selection, modes, return to RAF, undo and reset.");
+                LinkedLabels(shell,list,root);
+                Console.WriteLine("Filters OK: multiple labels, linked JPEGs, mixed RAW/JPEG, selection, modes, return to RAF, undo and reset.");
             }
             finally
             {
                 win.Close(); TestSuite.Pump(100); Store.Root=prior;
-                Directory.Delete(root,true);
+                TestSuite.DeleteTestDirectory(root);
             }
         }
     }

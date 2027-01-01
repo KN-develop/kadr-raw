@@ -56,8 +56,14 @@ namespace RawDesk
         public static string Encode(object data) { return Json().Serialize(data); }
         public static T Read<T>(string path)
         {
-            if (new FileInfo(path).Length > MaxFileSize) throw new InvalidDataException(L.T("Слишком большой файл параметров."));
-            T result = Json().Deserialize<T>(File.ReadAllText(path,Encoding.UTF8));
+            // A thumbnail can read a saved edit while autosave atomically replaces it.
+            string text;
+            using (var file = new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
+            {
+                if (file.Length > MaxFileSize) throw new InvalidDataException(L.T("Слишком большой файл параметров."));
+                using (var reader = new StreamReader(file,Encoding.UTF8)) text=reader.ReadToEnd();
+            }
+            T result = Json().Deserialize<T>(text);
             if (result == null) throw new InvalidDataException(L.T("Пустой файл параметров."));
             return result;
         }

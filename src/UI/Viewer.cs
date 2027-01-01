@@ -117,7 +117,9 @@ namespace RawDesk
         }
         void ShowEmptyViewer()
         {
-            if(fullscreen) Fullscreen();
+            // Restoring window chrome changes WindowState. If a batch emptied
+            // the strip in the background, defer that until the user returns.
+            if(fullscreen && Win.IsActive) Fullscreen();
             T("Invite").Text=HasFilters?L.T("Нет подходящих кадров"):string.IsNullOrEmpty(State.Folder)?L.T("Откройте съёмку"):L.T("В папке нет снимков");
             T("Hint").Text=HasFilters?L.T("Измените тип файла или выберите другие метки."):
                 edit?L.T("Перетащите папку или файлы RAF и JPEG в это окно"):L.F("Перетащите сюда папку или снимки ({0}, JPEG)",Frame.RawFormats);
@@ -291,6 +293,12 @@ namespace RawDesk
         void OnKey(object sender,KeyEventArgs e)
         {
             if(e.Key!=Key.Delete) deleteOnRelease=false;
+            if(deleting)
+            {
+                if(e.Key==Key.Escape) StopAfterFrame();
+                if(e.Key!=Key.System) e.Handled=true;
+                return;
+            }
             if(Cropping) { CropKey(e); return; }
             if(Keyboard.FocusedElement is TextBox) return;
             var combo=Keyboard.FocusedElement as ComboBox;
@@ -347,7 +355,8 @@ namespace RawDesk
                 // Confirmation or the shell's Recycle Bin can consume the key-up
                 // in a nested message loop, making the next press look repeated.
                 case Key.Delete:
-                    if(!e.IsRepeat) deleteOnRelease=!edit && !busy && !deleting && current!=null;
+                    if(!e.IsRepeat) deleteOnRelease=CanDeletePhotos && current!=null &&
+                        (!edit || strip.SelectedItems.Cast<Frame>().Any(f=>f.IsJpeg));
                     break;
                 case Key.Enter: if(edit && B("Export").IsEnabled && !e.IsRepeat) Export(false); break;
                 case Key.Escape: if(fullscreen) Fullscreen(); else if(strip.SelectedItems.Count>1) Select(index); else if(zoom>0) Zoom(0); else if(HasFilters) Filter(-1); break;

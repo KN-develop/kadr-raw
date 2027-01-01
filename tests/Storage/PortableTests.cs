@@ -74,7 +74,7 @@ namespace RawDesk
                 CheckInstalledProfiles(temp.FullName);
                 Console.WriteLine("Data paths OK: independent portable copies and installed user profiles.");
             }
-            finally { Store.Root=original; temp.Delete(true); }
+            finally { Store.Root=original; TestSuite.DeleteTestDirectory(temp.FullName); }
         }
     }
 }

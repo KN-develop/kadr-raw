@@ -187,6 +187,7 @@ namespace RawDesk
         async Task CompareMatrices(int[] indices,Recipe fullRecipe,string directSource=null)
         {
             if(busy || !synced || State.Camera==null) return;
+            int session=connectionChange;
             bool includeSettings=fullRecipe!=null;
             var locals=indices.Select(i=>(fullRecipe??State.Banks[i]).Copy()).ToArray();
             var expected=indices.Select(i=>MatrixSync.ActiveOnly(State.Camera[i])).ToArray();
@@ -211,12 +212,17 @@ namespace RawDesk
                         return result;
                     }
                 });
+                if(session!=connectionChange) return;
+                // Reading the comparison has already verified the full bank. Reuse
+                // it for selection even if the user declines to transfer anything.
+                foreach(var bank in banks) CacheFullBank(bank.Number-1,bank.Body);
+                Titles(); Dirty();
                 if(stop) { Note(L.T("Остановлено")); return; }
                 var direction=PreviewMatrices(banks,directSource);
-                if(!direction.HasValue) return;
+                if(!direction.HasValue || session!=connectionChange) return;
                 if(!direction.Value)
                 {
-                    // Nothing changes on the PC until every bank was read and backed up.
+                    // The local copies stay untouched until every bank was backed up.
                     foreach(var bank in banks)
                         if(Store.Encode(State.Banks[bank.Number-1])!=Store.Encode(bank.Local))
                             throw new InvalidOperationException(L.T("Банк изменился. Повторите чтение ББ."));
@@ -226,7 +232,6 @@ namespace RawDesk
                         int n=bank.Number-1;
                         State.Banks[n]=HasLocalCopy(n)?MatrixSync.WithBalance(bank.Local,bank.Body):bank.Body.Copy();
                         State.BankEdited[n]=true;
-                        CacheFullBank(n,bank.Body);
                     }
                     Titles(); Dirty();
                     if(Flush()) Note(L.F("Камера → ПК   ·   {0} пар ББ",banks.Length*Recipe.Modes.Length));
@@ -238,6 +243,7 @@ namespace RawDesk
                     using(var c=OpenCamera(writingBank:true))
                         return MatrixSync.Write(c,banks,includeSettings,MatrixProgress);
                 });
+                if(session!=connectionChange) return;
                 for(int i=0;i<indices.Length;i++)
                     CacheFullBank(indices[i],saved[i]);
                 RefreshCamera(); Titles(); Dirty();
@@ -246,7 +252,7 @@ namespace RawDesk
             catch(OperationCanceledException) { if(stop) Note(L.T("Остановлено")); }
             catch(Exception e)
             {
-                synced=false; RefreshCamera(); SetUsbModel(null);
+                if(session==connectionChange) CameraUnavailable();
                 Error(L.F("{0}\nПеред следующей записью обновите банки кнопкой ↻.",e.Message));
             }
             finally { B("Stop").Content=stopCaption; Busy(false,false); }

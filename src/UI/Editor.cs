@@ -414,7 +414,17 @@ namespace RawDesk
             })) return;
             var settings=recipe.Copy();
             settings.Exposure=Active.Exposure;
+            RememberAppliedPreset(id);
             SetFrameCorrections(settings,null,cameraBank,id);
+        }
+
+        // The library choice belongs to the user. Restoring a RAF's source or
+        // pasting settings must not replace the last explicitly applied recipe.
+        void RememberAppliedPreset(string id)
+        {
+            if(id==null || State.LastPresetId==id) return;
+            State.LastPresetId=id;
+            Dirty();
         }
 
         void SetSource(int cameraBank,string presetId)
@@ -427,7 +437,7 @@ namespace RawDesk
                 // Follow a moved recipe's identity, never its changed rendering settings.
                 frameRecipe.Name=preset.Name;
                 frameRecipe.Folder=preset.Folder;
-                RefreshSaved(preset);
+                RefreshSaved();
             }
         }
 
@@ -473,9 +483,13 @@ namespace RawDesk
             ChangeParameter(update);
             RefreshWB();
         }
-        void RefreshSaved(Recipe selected)
+        void RefreshSaved(Recipe fallback=null)
         {
-            selectedPreset=ActiveLocalPreset??selected??State.Presets.FirstOrDefault();
+            SelectSavedPreset(State.PresetById(State.LastPresetId)??ActiveLocalPreset??fallback??State.Presets.FirstOrDefault());
+        }
+        void SelectSavedPreset(Recipe selected)
+        {
+            selectedPreset=selected;
             emptyLibrary.Visibility=selectedPreset==null ? Visibility.Visible : Visibility.Collapsed;
             presetRow.Visibility=selectedPreset==null ? Visibility.Collapsed : Visibility.Visible;
             writePreset.Visibility=presetRow.Visibility;
@@ -533,6 +547,7 @@ namespace RawDesk
             readingSettings=false;
             frameOriginal=null;
             frameEdited=true;
+            RememberAppliedPreset(id);
             SetSource(0,id);
             RememberFrameSettings();
             Titles();
@@ -613,6 +628,7 @@ namespace RawDesk
                     RememberFrameSettings();
                 }
                 State.Presets.Remove(source);
+                if(State.LastPresetId==source.LocalId) State.LastPresetId=null;
                 RefreshSaved(State.Presets.FirstOrDefault(r=>string.Equals(r.Folder,source.Folder,StringComparison.OrdinalIgnoreCase)));
                 Titles(); Dirty(presets:true); Flush();
             });

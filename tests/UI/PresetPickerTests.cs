@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace RawDesk
@@ -35,6 +36,28 @@ namespace RawDesk
             return p.Children.OfType<DockPanel>().Single().Children.OfType<Button>().Single(b=>b.IsDefault);
         }
 
+        static void CheckChoice(Shell shell,Recipe expected)
+        {
+            var browse=(Button)LogicalTreeHelper.FindLogicalNode(shell.Q<StackPanel>("EditPane"),"BrowsePresets");
+            Require(((string)browse.ToolTip).EndsWith(expected.DisplayPath),"Wrong recipe displayed in the editor");
+            string settings=Store.Encode(shell.Active);
+            NextDialog(shell,p=>
+            {
+                var tree=p.Children.OfType<TreeView>().Single();
+                var selected=tree.SelectedItem as TreeViewItem;
+                Require(selected!=null && selected.Tag==expected && selected.IsVisible,
+                    "The picker did not open on the last applied recipe");
+                double top=selected.TranslatePoint(new Point(),tree).Y;
+                Require(top>=0 && top<tree.ActualHeight,"Remembered recipe was outside the visible tree");
+                var search=p.Children.OfType<Grid>().Single().Children.OfType<TextBox>().Single();
+                search.Text="unmatched";
+                search.Text="";
+                Require(((TreeViewItem)tree.SelectedItem).Tag==expected,"Clearing the search lost the selection");
+            });
+            Click(browse);
+            Require(Store.Encode(shell.Active)==settings,"Opening or cancelling the picker edited the photo");
+        }
+
         internal static void Check()
         {
             var before=Store.Root;
@@ -47,6 +70,8 @@ namespace RawDesk
             {
                 var dir=Directory.CreateDirectory(Path.Combine(Store.Root,"roll")).FullName;
                 File.WriteAllBytes(Path.Combine(dir,"1.RAF"),PreviewTests.Raf(PreviewTests.Jpeg(1)));
+                File.Copy(Path.Combine(dir,"1.RAF"),Path.Combine(dir,"2.RAF"));
+                File.Copy(Path.Combine(dir,"1.RAF"),Path.Combine(dir,"3.RAF"));
                 var first=Path.Combine(dir,"first.kadr");
                 var second=Path.Combine(dir,"second.kadr");
                 Store.Save(first,new PresetFile {Format="KADR/1",Preset=new Recipe {Name="Утро", WB=2, Red=1}});
@@ -77,6 +102,9 @@ namespace RawDesk
                 Click(browse);
                 Require(shell.ActiveLocalPreset==state.Presets[0] && shell.Active.Red==1,
                     "Selecting a leaf did not apply it immediately");
+                shell.SelectCard(1,ModifierKeys.None);
+                TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"Missing second RAF");
+                Require(shell.ActiveLocalPreset==null,"Selecting an unedited photo applied the remembered recipe");
                 NextDialog(shell,p=>
                 {
                     var search=p.Children.OfType<Grid>().Single().Children.OfType<TextBox>().Single();
@@ -85,7 +113,7 @@ namespace RawDesk
                     search.Text="nothing here";
                     Require(tree.Items.Count==0 && !Default(p).IsEnabled,"empty search retains a choice");
                     search.Text="лето утро";
-                    Require(shell.ActiveLocalPreset==state.Presets[0],"Searching applied the first result");
+                    Require(shell.ActiveLocalPreset==null,"Searching applied the first result");
                     var group=(TreeViewItem)tree.Items[0];
                     var sub=(TreeViewItem)group.Items[0];
                     Require(group.IsExpanded && sub.IsExpanded && sub.Items.Count==1,"nested search results");
@@ -97,6 +125,12 @@ namespace RawDesk
                 Click(browse);
                 Require(shell.Active.Red==3 && shell.Active.Folder==state.Presets[1].Folder &&
                     shell.Active!=state.Presets[1],"expected a private copy of the nested recipe on the RAF");
+                shell.SelectCard(0,ModifierKeys.None);
+                CheckChoice(shell,state.Presets[1]);
+                Require(state.LastPresetId==state.Presets[1].LocalId,"Explicit selection was not remembered");
+                Require(shell.ActiveLocalPreset==state.Presets[0] && shell.Active.Red==1,
+                    "Remembering a recipe replaced another RAF's source");
+                shell.SelectCard(1,ModifierKeys.None);
                 NextDialog(shell,p=>
                 {
                     p.Children.OfType<Grid>().Single().Children.OfType<TextBox>().Single().Text=" Мои / Плёнка / Цвет ";
@@ -131,13 +165,36 @@ namespace RawDesk
                 Require(shell.Active.Name=="Личный" && shell.Active.Folder=="Мои" && shell.Active.Red==-5 &&
                     shell.ActiveLocalPreset.LocalId==id && shell.LocalPresetModified &&
                     saved.PresetById(id).Name=="Личный","moving a recipe lost its modified frame or link");
+                for(int i=0;i<32;i++) state.Add(new Recipe {Folder="Archive",Name="Other "+i});
+                Store.SaveWorkspace(state,true);
+                shell.SelectCard(0,ModifierKeys.None);
+                win.Close();
+                state=Store.LoadWorkspace();
+                shell=new Shell(state);
+                win=shell.Win;
+                win.ShowInTaskbar=false; win.ShowActivated=false;
+                win.WindowStartupLocation=WindowStartupLocation.Manual; win.Left=-16000; win.Top=-16000;
+                win.WindowState=WindowState.Normal; win.Show();
+                Click(shell.Q<Button>("Convert"));
+                shell.First(new string[0]);
+                TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"Missing restored photo");
+                Require(shell.ActiveLocalPreset==state.Presets[0] && state.LastPresetId==id,"Lost frame or library choice on restart");
+                CheckChoice(shell,state.PresetById(id));
+                shell.SelectCard(2,ModifierKeys.None);
+                TestSuite.Wait(()=>shell.Q<Image>("Picture").Source!=null,"Missing unedited photo");
+                CheckChoice(shell,state.PresetById(id));
+                Require(shell.ActiveLocalPreset==null && Store.Encode(shell.Active)==original,"Remembered recipe applied itself");
+                var load=shell.Q<StackPanel>("EditPane").Children.OfType<DockPanel>()
+                    .SelectMany(p=>p.Children.OfType<Button>()).Single(b=>(b.Content as string)=="Загрузить");
+                Click(load);
+                Require(shell.ActiveLocalPreset==state.PresetById(id) && shell.Active.Red==3,"Load used the wrong recipe");
                 Console.WriteLine("Preset folders OK: nested search, notes, save, move, collision and reload.");
             }
             finally
             {
                 win.Close();
                 Store.Root=before;
-                Directory.Delete(tempRoot,true);
+                TestSuite.DeleteTestDirectory(tempRoot);
             }
         }
     }

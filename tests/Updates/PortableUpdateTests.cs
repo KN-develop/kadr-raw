@@ -103,7 +103,7 @@ namespace RawDesk
                     "staging files left behind");
                 Console.WriteLine("Portable update OK: ZIP validation, replacement, rollback and user files.");
             }
-            finally { root.Delete(true); }
+            finally { TestSuite.DeleteTestDirectory(root.FullName); }
         }
     }
 }

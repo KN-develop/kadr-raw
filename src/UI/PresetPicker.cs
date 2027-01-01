@@ -156,7 +156,7 @@ namespace RawDesk
                 filtering=true;
                 try
                 {
-                    var item=FillPresetTree(tree,ActiveLocalPreset??selectedPreset,search.Text.Trim(),false);
+                    var item=FillPresetTree(tree,selectedPreset,search.Text.Trim(),false);
                     if(item==null)
                     {
                         target=null;
@@ -171,9 +171,9 @@ namespace RawDesk
             search.TextChanged+=delegate {filter();};
             w.ContentRendered+=delegate {filter();search.Focus();};
             if(w.ShowDialog()!=true || target==null) return;
-            RefreshSaved(target);
-            if(write) SaveToBody(WriteSource.Library,target);
+            if(write) { RefreshSaved(target); SaveToBody(WriteSource.Library,target); }
             else if(apply) ApplyRecipe(target);
+            else SelectSavedPreset(target);
         }
 
         Recipe EditPresetPath(Recipe source,bool move)
@@ -246,7 +246,7 @@ namespace RawDesk
                 RememberFrameSettings();
             }
             source.Folder=copy.Folder; source.Name=copy.Name;
-            RefreshSaved(source); Titles(); Dirty(presets:true);
+            SelectSavedPreset(source); Titles(); Dirty(presets:true);
             if(Flush()) Note(L.F("Рецепт сохранён в «{0}»",source.DisplayPath));
         }
     }

@@ -4,9 +4,10 @@ using System.Runtime.InteropServices;
 
 namespace RawDesk
 {
-    // Called on the WPF (STA) thread once per selected file.
+    // Called on an STA thread. A batch supplies no owner and draws its own progress.
     internal static class RecycleBin
     {
+        const uint FOF_SILENT=0x4, FOF_NOERRORUI=0x400, FOFX_EARLYFAILURE=0x100000;
         const uint FOF_NOCONFIRMATION=0x10, FOF_ALLOWUNDO=0x40, FOF_NO_CONNECTED_ELEMENTS=0x2000, FOF_WANTNUKEWARNING=0x4000,
             FOFX_RECYCLEONDELETE=0x80000, FOFX_ADDUNDORECORD=0x20000000;
         const uint TSF_DELETE_RECYCLE_IF_POSSIBLE=0x80;
@@ -31,9 +32,13 @@ namespace RawDesk
                 var iid=new Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"); // IShellItem
                 SHCreateItemFromParsingName(path,IntPtr.Zero,ref iid,out item);
                 operation=(IFileOperation)new FileOperation();
-                operation.SetOwnerWindow(owner);
-                operation.SetOperationFlags(FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOFX_ADDUNDORECORD |
-                    FOF_NO_CONNECTED_ELEMENTS | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING);
+                uint flags=FOFX_RECYCLEONDELETE | FOF_ALLOWUNDO | FOFX_ADDUNDORECORD |
+                    FOF_NO_CONNECTED_ELEMENTS | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING;
+                // A shell dialog owned by the viewer can reactivate it on every file.
+                // Keep the permanent-delete veto and warning even for background moves.
+                if(owner!=IntPtr.Zero) operation.SetOwnerWindow(owner);
+                else flags|=FOF_SILENT | FOF_NOERRORUI | FOFX_EARLYFAILURE;
+                operation.SetOperationFlags(flags);
                 operation.DeleteItem(item,guard);
                 int result=operation.PerformOperations();
                 if(guard.Refused) throw new NotSupportedException(L.T("Windows не может поместить этот файл в корзину."));
@@ -41,7 +46,7 @@ namespace RawDesk
                 if(result==E_ABORT || (uint)result==0x800704C7 || (uint)result==0x80270000 ||
                     (uint)result==0x80270001 || guard.Result==0x00270005) return false;
                 if(result<0) throw new IOException(L.T("Ошибка перемещения в корзину Windows (0x")+result.ToString("X8")+").");
-                if(operation.GetAnyOperationsAborted()) return false;
+                if(operation.GetAnyOperationsAborted() && owner!=IntPtr.Zero) return false;
                 if(!guard.Recycled || File.Exists(path))
                     throw new IOException(L.T("Windows не подтвердила перемещение файла в корзину. Проверьте папку и корзину."));
                 return true;

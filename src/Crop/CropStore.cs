@@ -100,7 +100,9 @@ namespace RawDesk
                 path=rawPath+Extension;
                 if(!File.Exists(path)) return new Crop();
             }
-            using(var file=File.OpenRead(path)) return Parse(file,new FileInfo(rawPath));
+            // Let Save atomically replace the XMP while a thumbnail reads the previous version.
+            using(var file=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read|FileShare.Delete))
+                return Parse(file,new FileInfo(rawPath));
         }
 
         internal static void Save(string rawPath,Crop crop)

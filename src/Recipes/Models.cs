@@ -190,7 +190,8 @@ namespace RawDesk
     {
         public const int CurrentVersion = 2;
         public int Version = CurrentVersion, Active;
-        public bool Advance, AutoProof, FastProof, SkipDeleteConfirmation, InfoCollapsed, FoldersCollapsed;
+        public bool Advance, MarkLinkedJpegs, AutoProof, FastProof, SkipDeleteConfirmation, InfoCollapsed, FoldersCollapsed;
+        public PasteFields PasteSelection=PasteFields.Correction;
         internal static readonly int[] ProofCacheSizes={1,2,5,10,20};
         public int ProofCacheGB=2;
         public double FolderShare=0.6;
@@ -198,6 +199,7 @@ namespace RawDesk
         public int StripHeight=135;
         public WindowLayout MainWindow;
         public string Folder = "", LastFile = "", Language = "ru";
+        public string LastPresetId;
         public Recipe[] Banks = Enumerable.Range(1,7).Select(i => new Recipe()).ToArray();
         [ScriptIgnore]
         public List<Recipe> Presets = new List<Recipe>();
@@ -209,6 +211,8 @@ namespace RawDesk
         public void Check() { Check(true); }
         internal void Check(bool includePresets)
         {
+            PasteSelection&=PasteFields.Correction | PasteFields.Crop;
+            if(PasteSelection==0) PasteSelection=PasteFields.Correction;
             if(!ProofCacheSizes.Contains(ProofCacheGB)) ProofCacheGB=2;
             if (Version != CurrentVersion || Banks == null || Banks.Length != 7 || Active < 0 || Active > 6 || Presets == null)
                 throw new InvalidDataException(L.T("Неизвестный формат настроек."));

@@ -194,12 +194,17 @@ namespace RawDesk
             Show("FullscreenSelection",fullscreen && many);
             B("FullscreenSelection").Content=B("SelectionSummary").Content;
             T("DeleteCaption").Text=L.T("Удалить в корзину")+(many?" ("+count+")":"")+(State.SkipDeleteConfirmation?"":"…");
-            B("DeletePhoto").IsEnabled=!edit && !busy && count>0;
+            B("DeletePhoto").IsEnabled=!edit && !busy && !readingFolder && count>0;
             var canEdit=current==null || raws>0;
             editor.IsEnabled=canEdit && (!busy || runningProof!=null);
             editor.Opacity=canEdit?1:0.42;
             Q<CheckBox>("AutoProof").IsEnabled=canEdit;
             Q<CheckBox>("FastProof").IsEnabled=canEdit && !Cropping;
+            if(edit && !Cropping)
+            {
+                string keys=current!=null && current.IsJpeg?L.T("← →  Кадры      Z  Масштаб"):EditorKeys;
+                T("Keys").Text=count>raws?keys+"      "+L.T("Del  Удалить JPEG"):keys;
+            }
             Show("ReturnRaw",edit && !many && SourceFor(current)!=null);
             B("Proof").IsEnabled=!busy && current!=null && current.IsRaf;
             B("OtherFolder").IsEnabled=B("Export").IsEnabled=!busy && raws>0;

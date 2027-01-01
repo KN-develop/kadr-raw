@@ -36,6 +36,7 @@ namespace RawDesk
         public string Kind { get; private set; }
         internal long Length, WriteUtcTicks;
         public bool IsRaf { get { return Kind=="RAF"; } }
+        public bool IsJpeg { get { return Kind=="JPG" || Kind=="JPEG"; } }
         public bool IsCullOnly { get { return Array.IndexOf(OtherRawTypes,Kind)>=0; } }
         public bool IsRaw { get { return IsRaf || IsCullOnly; } }
         public string PreviewTitle { get { return IsRaw ? L.F("Превью {0}",Kind) : "JPEG"; } }
@@ -55,6 +56,8 @@ namespace RawDesk
         void Changed(string name) { if (PropertyChanged!=null) PropertyChanged(this,new PropertyChangedEventArgs(name)); }
         internal ThumbQueue Queue;
         internal BitmapSource Small;
+        // Only the active viewer lends its uncropped proof to the filmstrip.
+        internal BitmapSource ActiveProof;
         internal int ThumbEdge;
         internal bool Error;
         public BitmapSource Thumb
@@ -78,13 +81,14 @@ namespace RawDesk
             return kind=="RAF" || kind=="JPG" || kind=="JPEG" || Array.IndexOf(OtherRawTypes,kind)>=0;
         }
         public Frame PairRaw { get; private set; }
-        string pairedNames;
+        internal Frame[] LinkedJpegs { get; private set; }
         public string PairHint
         {
             get
             {
                 if(PairRaw==null) return null;
-                return IsRaw ? L.T("Связанные JPEG\n")+pairedNames : L.F("Исходный {0}  ·  {1}",PairRaw.Kind,PairRaw.Name);
+                return IsRaw ? L.T("Связанные JPEG\n")+string.Join("\n",LinkedJpegs.Select(f=>f.Name)) :
+                    L.F("Исходный {0}  ·  {1}",PairRaw.Kind,PairRaw.Name);
             }
         }
         public string CardHint
@@ -123,7 +127,7 @@ namespace RawDesk
             foreach(var file in sorted)
             {
                 file.PairRaw=null;
-                file.pairedNames=null;
+                file.LinkedJpegs=null;
                 if(!file.IsRaw) continue;
                 string key=Path.ChangeExtension(file.FilePath,null);
                 IndexRaw(exact,key,file);
@@ -156,7 +160,7 @@ namespace RawDesk
                 if(copies.Any())
                 {
                     file.PairRaw=file;
-                    file.pairedNames=string.Join("\n",copies.Select(f=>f.Name));
+                    file.LinkedJpegs=copies.ToArray();
                 }
                 yield return file;
                 foreach(var jpeg in copies) yield return jpeg;
@@ -175,13 +179,19 @@ namespace RawDesk
     internal sealed class ThumbQueue
     {
         readonly Dispatcher ui;
+        readonly FrameEdits edits;
+        readonly ProofCache proofs;
         readonly LinkedList<Frame> pending = new LinkedList<Frame>();
         readonly LinkedList<Frame> cached = new LinkedList<Frame>();
         const int MaxPixels=16*1024*1024; // About 64 MiB at 32 bits per pixel.
         int cachedPixels;
         bool running;
         public int Edge { get; set; }
-        public ThumbQueue(Dispatcher dispatcher) { ui=dispatcher; Edge=240; }
+        public bool FastProof { get; set; }
+        public ThumbQueue(Dispatcher dispatcher,FrameEdits edits=null,ProofCache proofs=null)
+        {
+            ui=dispatcher; Edge=240; this.edits=edits; this.proofs=proofs;
+        }
         bool NeedsImage(Frame frame) { return !frame.Error && frame.ThumbEdge<Edge; }
         public void Ask(Frame frame)
         {
@@ -189,6 +199,24 @@ namespace RawDesk
             pending.AddFirst(frame);
             if (pending.Count>96) pending.RemoveLast();
             if (!running) Pump();
+        }
+        public void Invalidate(Frame frame)
+        {
+            // A batch can include thousands of off-screen RAFs. Let only bound
+            // cards ask for a new decode, without displacing visible requests.
+            if(frame.ThumbEdge==0) return;
+            frame.ThumbEdge=0;
+            frame.Error=false;
+            frame.Notify();
+        }
+        BitmapSource CachedProof(Frame frame,int edge,bool fast,FrameEdits.Snapshot saved)
+        {
+            var settings=saved==null?new Recipe():saved.Settings.ChangesFrom(saved.Original);
+            string path=proofs.PathFor(frame,settings,fast);
+            if(!proofs.Available(frame,path)) return null;
+            var image=Preview.Thumbnail(frame,edge,path);
+            // The RAF or the cache entry could change during decoding.
+            return proofs.Available(frame,path)?image:null;
         }
         void Keep(Frame frame,BitmapSource image)
         {
@@ -221,14 +249,29 @@ namespace RawDesk
             var frame=pending.First.Value;
             pending.RemoveFirst();
             int edge=Edge;
+            bool fast=FastProof;
+            var active=frame.ActiveProof;
+            FrameEdits.Snapshot saved=null;
+            bool hasPending=edits!=null && edits.TryPending(frame,out saved);
             frame.ThumbEdge=edge; // Deduplicate in-flight requests, still allowing a larger one.
             ThreadPool.QueueUserWorkItem(delegate
             {
                 BitmapSource small=null;
-                try { small=Preview.Decode(frame.FilePath,edge); }
+                if(frame.IsRaf && proofs!=null)
+                {
+                    try
+                    {
+                        small=active!=null?Preview.Thumbnail(frame,edge,proof:active):
+                            CachedProof(frame,edge,fast,hasPending?saved:FrameEdits.ReadSaved(frame));
+                    }
+                    catch { } // A stale edit or damaged cached JPEG still has an embedded preview.
+                }
+                try { if(small==null) small=Preview.Thumbnail(frame,edge); }
                 catch { } // An unreadable thumbnail must not hide an otherwise selectable file.
                 ui.BeginInvoke(DispatcherPriority.Background,new Action(delegate
                 {
+                    // A change can invalidate this decode before the next request starts.
+                    if (frame.ThumbEdge==0) { Pump(); return; }
                     frame.Error=small==null;
                     if (small!=null) Keep(frame,small);
                     frame.Notify();
@@ -281,8 +324,16 @@ namespace RawDesk
         readonly List<Frame> targets = new List<Frame>();
         readonly Dictionary<Frame,DisplayFrame> cache = new Dictionary<Frame,DisplayFrame>();
         Frame loading;
+        Crop loadingCrop;
         public Action<Frame,DisplayFrame> Ready;
         public ImageCache(Dispatcher dispatcher) { ui=dispatcher; }
+        public void SetCrop(Frame frame,Crop crop)
+        {
+            // A paste may also hit a prefetched neighbour or a decode still in flight.
+            if(loading==frame) loadingCrop=crop;
+            DisplayFrame data;
+            if(cache.TryGetValue(frame,out data)) { data.Crop=crop; data.CropError=null; }
+        }
         public void Request(List<Frame> list,int index,int direction)
         {
             targets.Clear();
@@ -307,6 +358,7 @@ namespace RawDesk
                 var data=DisplayFrame.Load(f);
                 ui.BeginInvoke(new Action(delegate
                 {
+                    if(loadingCrop!=null) { data.Crop=loadingCrop; data.CropError=null; loadingCrop=null; }
                     loading=null;
                     if (targets.Contains(f))
                     {
